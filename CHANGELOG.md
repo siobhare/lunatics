@@ -4,6 +4,14 @@
 
 ## [Не выпущено]
 
+## [3.1.0] - 2026-12-24
+
+### Добавлено
+
+- сборки для Windows и Android
+- кнопка «Выход» в программе и приложении
+- кнопка «Назад» на Android ставит паузу и возвращает в меню
+
 ## [3.0.0] - 2026-12-24
 
 «Лунатики 3D: Земляне», новая игра на круглых планетах.
@@ -51,6 +59,7 @@
 
 Внутренняя версия: 12 планет, 96 уровней, 23 вида лунатиков, мастерская, гардероб, альбом и награды.
 
-[Не выпущено]: https://github.com/siobhare/lunatics/compare/v3.0.0...main
+[Не выпущено]: https://github.com/siobhare/lunatics/compare/v3.1.0...main
+[3.1.0]: https://github.com/siobhare/lunatics/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/siobhare/lunatics/compare/v2.0.0...v3.0.0
 [2.0.0]: https://github.com/siobhare/lunatics/releases/tag/v2.0.0
