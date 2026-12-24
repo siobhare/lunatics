@@ -63,6 +63,9 @@ let state: 'menu' | 'play' | 'pause' | 'end' = 'menu';
 let used = false; // на этой Луне уже играли
 let slow = 0;
 
+/** Выход есть только у программы для Windows и приложения для Android: вкладку браузера закрывают сами */
+const phone = (window as { LunatikiApp?: { exit(): void } }).LunatikiApp;
+const exit = phone ? () => phone.exit() : navigator.userAgent.includes('Electron') ? () => window.close() : undefined;
 const touch = () => (store.control === 'auto' ? matchMedia('(pointer: coarse)').matches : store.control === 'touch');
 
 function apply(): void {
@@ -509,6 +512,7 @@ function menu(): void {
     <div class="planets" role="group" aria-label="Планета">${PLANETS.map((q, i) => `<button data-planet="${i}" ${open(i) ? '' : 'disabled'} aria-pressed="${i === store.planet}" aria-label="${open(i) ? q.title : 'Закрытая планета'}" title="${open(i) ? q.title : 'Сначала пройдите предыдущую'}" style="--a:${q.colors[0]};--b:${q.colors[1]}"><i></i>${store.won[q.id] ? '<u>✓</u>' : open(i) ? '' : '<s>🔒</s>'}</button>`).join('')}</div>
     <p class="about"><b>${store.planet + 1}. ${p.title}</b>, ${p.place.replace(/^./, (c) => c.toLowerCase()).replace(/^(море|равнина|вулкан|хаос|область|уступ)/, (c) => c)}${store.won[p.id] ? ` <span>${heart(store.won[p.id])}</span>` : ''}<br>${p.fact}</p>
     <div class="menu two"><button data-do="help">Как играть</button><button data-do="settings">Настройки</button></div>
+    ${exit ? '<div class="menu"><button data-do="exit">Выход</button></div>' : ''}
     ${store.best ? `<p>Рекорд: <b>${store.best.toLocaleString('ru')}</b>${done ? `, планет пройдено: ${done} из ${PLANETS.length}` : ''}</p>` : ''}`, false);
 }
 /** Перелёт на другую планету: пока лепится рельеф, меню остаётся на месте */
@@ -634,6 +638,7 @@ screen.addEventListener('click', (e) => {
   if (act === 'back') back();
   if (act === 'resume') resume();
   if (act === 'menu') menu();
+  if (act === 'exit') exit?.();
   if (act === 'endless') {
     world.endless = true;
     world.won = false;
@@ -658,6 +663,17 @@ screen.addEventListener('input', (e) => {
   if (!r.dataset.range) return;
   (store as Record<string, unknown>)[r.dataset.range] = Number(r.value);
   apply();
+});
+
+// Кнопка «Назад» на Android: пауза, возврат в меню, а из меню свернуть игру (false)
+Object.assign(window, {
+  lunatikiBack(): boolean {
+    if (state === 'play') pause();
+    else if (screen.querySelector('[data-do="back"]')) back();
+    else if (state === 'menu') return false;
+    else menu();
+    return true;
+  },
 });
 
 // ── Кадры ──
