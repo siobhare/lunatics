@@ -8,7 +8,7 @@ A 3D arcade game about an astronaut with a flashlight on tiny round planets. The
 
 ## Download
 
-The game runs in the browser. For offline play, get the single HTML file from [Releases](https://github.com/siobhare/lunatics/releases/latest). The interface and voices are in Russian. Windows and Android builds exist only for the previous game, [Lunatics 2.0.0](https://github.com/siobhare/lunatics/releases/tag/v2.0.0).
+Builds are in [Releases](https://github.com/siobhare/lunatics/releases/latest): Windows 10+ (64-bit), Android 7+ and a single HTML file for the browser. The downloaded game works offline. Its interface and voices are in Russian. The builds are not signed with a commercial certificate, so Windows and Android will warn about an unknown developer.
 
 ## Features
 
@@ -28,7 +28,7 @@ The game runs in the browser. For offline play, get the single HTML file from [R
 | Turbo beam | hold left button or `Shift` | hold 🔋 |
 | Grab and throw | right button or space | 🧲 |
 | Camera | `Q` `E`, wheel | none |
-| Pause | `Esc` | ⏸ |
+| Pause | `Esc` | ⏸ or Back |
 
 ## Build from source
 
