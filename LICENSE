@@ -1,0 +1,43 @@
+Copyright © 2026 siobhare. Все права защищены.
+
+«Лунатики2» (Lunatics 2): программа, исходный код, трёхмерные модели, музыка,
+звуки, тексты, оформление и документация (далее «Игра») принадлежат siobhare.
+
+Разрешается бесплатно:
+  1. скачивать готовые сборки из раздела Releases этого репозитория и играть
+     в них в личных некоммерческих целях;
+  2. просматривать исходный код в этом репозитории и собирать Игру из него
+     для личного ознакомления;
+  3. публиковать снимки экрана, видео и трансляции Игры со ссылкой на
+     https://github.com/siobhare/lunatics.
+
+Без письменного разрешения правообладателя запрещается распространять, продавать
+или сдавать Игру в аренду, публиковать её изменённые версии, использовать её код
+и материалы в других проектах, выдавать Игру за свою.
+
+Права, которые условия использования GitHub дают пользователям GitHub в отношении
+открытых репозиториев, этим текстом не ограничиваются.
+
+Сторонние компоненты принадлежат их авторам и распространяются на собственных
+условиях, см. THIRD_PARTY_NOTICES.md.
+
+ИГРА ПРЕДОСТАВЛЯЕТСЯ «КАК ЕСТЬ», БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ. ПРАВООБЛАДАТЕЛЬ НЕ
+ОТВЕЧАЕТ ЗА УБЫТКИ, ВОЗНИКШИЕ ИЗ-ЗА ЕЁ ИСПОЛЬЗОВАНИЯ, В ПРЕДЕЛАХ, ДОПУСТИМЫХ
+ЗАКОНОМ.
+
+--------------------------------------------------------------------------------
+
+Copyright © 2026 siobhare. All rights reserved.
+
+You may download the official builds from the Releases section and play them for
+personal, non-commercial purposes, view and build the source code for personal
+evaluation, and publish screenshots, videos and streams of the game with a link to
+this repository. Any other copying, modification, distribution, sale or reuse of
+the game, its source code or assets requires prior written permission.
+
+Rights granted to GitHub users by the GitHub Terms of Service for public
+repositories are not limited by this notice. Third-party components are licensed
+under their own terms, see THIRD_PARTY_NOTICES.md.
+
+THE GAME IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. TO THE EXTENT PERMITTED
+BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY DAMAGES ARISING FROM ITS USE.
