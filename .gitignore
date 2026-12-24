@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.exe
+*.apk
+*.idsig
+
+# Ключи подписи и пароли не публикуются
+*.jks
+*.keystore
+.env*
+
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+__pycache__/

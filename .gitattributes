@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.ico binary
+*.woff2 binary
+src/voices.data.json -diff linguist-generated
+package-lock.json -diff linguist-generated
