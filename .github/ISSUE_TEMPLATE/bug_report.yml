@@ -1,0 +1,28 @@
+name: Ошибка в игре
+description: Что-то работает не так
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось
+      description: Что вы делали, что ожидали и что произошло
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Планета и уровень
+      placeholder: Марс 5, сложность средняя
+  - type: dropdown
+    id: build
+    attributes:
+      label: Сборка
+      options: [Windows, Android, Браузер]
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Устройство
+      placeholder: Windows 11, GeForce GTX 1650 или Samsung A54, Android 14
