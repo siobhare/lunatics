@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Лунатики2</title>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="view"></canvas>
+      <div id="hud" hidden>
+        <div class="col">
+          <span id="hud-level"></span>
+          <b id="hud-left"></b>
+          <span id="hud-total"></span>
+          <div id="hearts"></div>
+        </div>
+        <div id="xp"><i></i><span>до карточки</span></div>
+        <div class="col right">
+          <div id="combo"><em></em><i></i></div>
+          <b id="hud-score"></b>
+          <span id="hud-dust"></span>
+          <div id="perks"></div>
+        </div>
+        <div id="tools">
+          <div id="flash"><span>⚡ Вспышка <small>щелчок</small></span><div class="bar"><i></i></div></div>
+          <div id="battery"><span>🔋 Турбо <small>держать</small></span><div class="bar"><i></i></div></div>
+        </div>
+        <svg id="ring" viewBox="-50 -50 100 100"><circle r="46" /><circle r="46" pathLength="100" /></svg>
+      </div>
+      <div id="popups"></div>
+      <div id="ouch"></div>
+      <div id="hint"></div>
+      <div id="tutor" hidden>
+        <svg viewBox="0 0 60 84" aria-hidden="true">
+          <g class="mouse">
+            <rect x="12" y="10" width="36" height="58" rx="18" class="body" />
+            <path d="M12 34 V28 A18 18 0 0 1 29 10 V34 Z" class="lb" />
+            <path d="M48 34 V28 A18 18 0 0 0 31 10 V34 Z" class="rb" />
+            <rect x="28" y="17" width="4" height="10" rx="2" class="wheel" />
+          </g>
+          <g class="finger"><circle cx="30" cy="30" r="12" class="tap" /><path d="M25 32 a5 5 0 0 1 10 0 v14 l12 4 q4 2 3 7 l-3 15 h-20 l-10 -16 q-2 -5 3 -5 l5 5 Z" class="body" /></g>
+        </svg>
+        <kbd class="keys q">Q</kbd><kbd class="keys q">E</kbd><kbd class="keys w">W</kbd><kbd class="keys w">A</kbd><kbd class="keys w">S</kbd><kbd class="keys w">D</kbd>
+        <p></p>
+        <div class="dots"></div>
+        <button id="tutor-skip">Пропустить</button>
+      </div>
+      <div id="caption"></div>
+      <div id="pad" hidden>
+        <div class="stick" data-who="1"><i></i></div>
+        <div class="stick two" data-who="2"><i></i></div>
+        <div class="acts">
+          <button data-act="grab">🧲<small>Схватить</small></button>
+          <button data-act="turbo">🔋<small>Турбо</small></button>
+          <button data-act="flash">⚡<small>Вспышка</small></button>
+          <button data-act="pause">⏸</button>
+        </div>
+      </div>
+      <div id="rotate">Поверните телефон боком</div>
+      <div id="announce"></div>
+      <div id="fps"></div>
+      <div id="screen"></div>
+      <div id="toasts"></div>
+      <div id="loading">Загрузка…</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
