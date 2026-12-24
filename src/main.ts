@@ -46,7 +46,16 @@ function save(): void {
 
 const stage = $('#stage');
 const canvas = $<HTMLCanvasElement>('#view');
-const view = new View(canvas);
+function createView(): View {
+  try {
+    return new View(canvas);
+  } catch (e) {
+    // Без WebGL 2 игра не запустится: говорим об этом, а не оставляем вечную загрузку
+    $('#loading').textContent = 'Не удалось включить 3D-графику. Обновите Chrome или Edge и включите в настройках браузера аппаратное ускорение.';
+    throw e;
+  }
+}
+const view = createView();
 const sound = new Sound();
 const auto = new AutoQuality();
 let world: World;
