@@ -35,6 +35,10 @@ main.ts          режимы, ввод, игровой цикл
 | `electron/`, `android/` | оболочки и сценарии сборки |
 | `tests/` | проверки правил и бот |
 
+## Страница игры
+
+При каждой отправке в `main` сценарий `.github/workflows/pages.yml` собирает игру и публикует её на https://siobhare.github.io/lunatics/.
+
 ## Версии
 
 Номера следуют [семантическому версионированию](https://semver.org/lang/ru/). Перед выпуском номер меняют в `package.json`, `electron/build.sh`, `electron/game.nsi`, `electron/resources.mjs` и `android/AndroidManifest.xml`, где ещё увеличивают `versionCode`.

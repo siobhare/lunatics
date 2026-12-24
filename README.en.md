@@ -2,13 +2,13 @@
 
 A 3D arcade game about an astronaut with a flashlight. At night the lunatics crawl out of their moon burrows, and all of them are afraid of light. Catch one in the beam and it panics, runs and bursts against the wall.
 
-[Русская версия](README.md)
+**[▶ Play in the browser](https://siobhare.github.io/lunatics/)** · [Download](https://github.com/siobhare/lunatics/releases/latest) · [Русская версия](README.md)
 
 ![Battle on Mars](docs/screenshots/battle.jpg)
 
 ## Download
 
-Builds are in [Releases](https://github.com/siobhare/lunatics/releases/latest): Windows 10+ (64-bit), Android 7+ and a single HTML file for the browser. The game works offline. Its interface and voices are in Russian. The builds are not signed with a commercial certificate, so Windows and Android will warn about an unknown developer.
+Builds are in [Releases](https://github.com/siobhare/lunatics/releases/latest): Windows 10+ (64-bit), Android 7+ and a single HTML file for the browser. The downloaded game works offline. Its interface and voices are in Russian. The builds are not signed with a commercial certificate, so Windows and Android will warn about an unknown developer.
 
 ## Features
 

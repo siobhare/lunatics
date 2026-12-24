@@ -9,6 +9,7 @@
     "type": "git",
     "url": "git+https://github.com/siobhare/lunatics.git"
   },
+  "homepage": "https://siobhare.github.io/lunatics/",
   "bugs": "https://github.com/siobhare/lunatics/issues",
   "private": true,
   "type": "module",

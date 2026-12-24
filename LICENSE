@@ -4,8 +4,9 @@ Copyright © 2026 siobhare. Все права защищены.
 звуки, тексты, оформление и документация (далее «Игра») принадлежат siobhare.
 
 Разрешается бесплатно:
-  1. скачивать готовые сборки из раздела Releases этого репозитория и играть
-     в них в личных некоммерческих целях;
+  1. играть на странице https://siobhare.github.io/lunatics/, скачивать готовые
+     сборки из раздела Releases этого репозитория и играть в них в личных
+     некоммерческих целях;
   2. просматривать исходный код в этом репозитории и собирать Игру из него
      для личного ознакомления;
   3. публиковать снимки экрана, видео и трансляции Игры со ссылкой на
@@ -29,7 +30,7 @@ Copyright © 2026 siobhare. Все права защищены.
 
 Copyright © 2026 siobhare. All rights reserved.
 
-You may download the official builds from the Releases section and play them for
+You may play the game at https://siobhare.github.io/lunatics/, download the official builds from the Releases section and play them for
 personal, non-commercial purposes, view and build the source code for personal
 evaluation, and publish screenshots, videos and streams of the game with a link to
 this repository. Any other copying, modification, distribution, sale or reuse of
