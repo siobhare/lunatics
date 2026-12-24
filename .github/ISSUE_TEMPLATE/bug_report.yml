@@ -12,13 +12,13 @@ body:
   - type: input
     id: where
     attributes:
-      label: Планета и уровень
-      placeholder: Марс 5, сложность средняя
+      label: Планета и волна
+      placeholder: Марс, волна 3
   - type: dropdown
     id: build
     attributes:
       label: Сборка
-      options: [Windows, Android, Браузер]
+      options: [Страница игры, Скачанный файл 3.0.0, Windows 2.0.0, Android 2.0.0]
     validations:
       required: true
   - type: input
