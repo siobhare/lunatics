@@ -20,3 +20,13 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
 			}
 			#endif`,
 );
+
+/**
+ * Граница дня и ночи. Свет Солнца и Земли не проходит сквозь планету: он гаснет там,
+ * где светило для этого места уже за горизонтом. Центр планеты - в начале координат.
+ */
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+  'getDirectionalLightInfo( directionalLight, directLight );',
+  /* glsl */ `getDirectionalLightInfo( directionalLight, directLight );
+		directLight.color *= smoothstep( -0.10, 0.22, dot( normalize( -vViewPosition - viewMatrix[ 3 ].xyz ), directLight.direction ) );`,
+);

@@ -92,13 +92,25 @@ export class Pipeline {
       /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D uScene, uVolume, uBloom;
-      uniform float uTime, uFlash, uAspect;
+      uniform float uTime, uFlash, uAspect; uniform vec3 uGlare;
       float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         vec3 c = texture2D(uScene, vUv).rgb + texture2D(uVolume, vUv).rgb;
         c += texture2D(uBloom, vUv).rgb * 0.5;
         vec2 q = (vUv - 0.5) * vec2(uAspect * 0.62, 1.0);
         c *= 1.0 - 0.42 * smoothstep(0.30, 0.95, length(q));
+        // Солнце в кадре: тёплая дымка вокруг него, лучи и блики в стекле шлема
+        if (uGlare.z > 0.001) {
+          vec2 s = (vUv - uGlare.xy) * vec2(uAspect, 1.0); float d = length(s), a = atan(s.y, s.x);
+          float ray = 0.75 + 0.25 * sin(a * 7.0 + 0.6) * sin(a * 11.0 + uTime * 0.15);
+          vec3 v = vec3(1.0, 0.80, 0.52) * (0.5 * exp(-d * 6.5) * ray + 0.075 * exp(-d * 1.6));
+          vec2 back = (0.5 - uGlare.xy) * vec2(uAspect, 1.0);
+          for (int i = 0; i < 4; i++) {
+            float f = float(i); float r = 0.022 + 0.02 * mod(f * 2.0, 3.0);
+            v += mix(vec3(0.4, 0.75, 1.0), vec3(1.0, 0.6, 0.35), f / 3.0) * 0.035 * smoothstep(r, r * 0.8, length(s - back * (0.55 + f * 0.42)));
+          }
+          c += v * uGlare.z;
+        }
         c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(1.15, 0.55, 0.5), uFlash);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -112,6 +124,7 @@ export class Pipeline {
         uTime: { value: 0 },
         uFlash: { value: 0 },
         uAspect: { value: 16 / 9 },
+        uGlare: { value: new THREE.Vector3() },
       },
     );
     const tri = new THREE.BufferGeometry();
@@ -119,6 +132,12 @@ export class Pipeline {
     tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     this.quad = new THREE.Mesh(tri, this.final);
     this.quad.frustumCulled = false;
+  }
+
+  /** Солнце в кадре: место (0..1) и сила ослепления */
+  glare(x: number, y: number, k: number): void {
+    this.final.uniforms.uGlare.value.set(x, y, k);
+    this.final.uniforms.uAspect.value = this.width / this.height;
   }
 
   /** Красноватое обесцвечивание при поражении, 0..1 */
@@ -168,8 +187,9 @@ export class Pipeline {
       const u = b.volumeMaterial.uniforms;
       u.uDepth.value = this.hdr.depthTexture;
       u.uShadow.value = shadow;
-      u.uCam.value.setFromMatrixPosition(camera.matrixWorld);
-      u.uInvViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
+      u.uCam.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(b.unframe);
+      u.uInvViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert().premultiply(b.unframe);
+      u.uShadowMatrix.value.multiplyMatrices(b.light.shadow.matrix, b.frame);
       u.uResolution.value.set(this.volume.width, this.volume.height);
       r.render(b.volume, camera);
     }

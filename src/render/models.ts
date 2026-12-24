@@ -1,12 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CONFIG } from '../config';
 import { noise3 } from './noise';
-import { STRETCH } from './space';
 
-const { radius: R, wallHeight: H, wallThickness: T } = CONFIG.arena;
-/** Сколько секций в кольце */
-const SECTIONS = 36;
 
 /** Коробка со скошенными кромками: блики на фасках сразу дают объём */
 function bevelBox(w: number, h: number, d: number, b: number): THREE.BufferGeometry {
@@ -43,79 +38,9 @@ function paint(g: THREE.BufferGeometry, color: number, wear = 0.25): THREE.Buffe
   return g.index ? g.toNonIndexed() : g;
 }
 
+/** Посадочный модуль за стеной: ориентир на пустом горизонте */
 const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
 
-/** Секция ограждения длиной len вдоль X; внутренняя сторона смотрит на -Z */
-function segment(len: number): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const metal = 0x7c8696;
-  const dark = 0x2b303a;
-  parts.push(paint(at(bevelBox(len - 0.06, H * 0.9, T * 0.6, 0.05), 0, H * 0.45, 0), metal));
-  parts.push(paint(at(bevelBox(len, 0.2, T, 0.05), 0, H - 0.1, 0), 0x7a8494));
-  parts.push(paint(at(bevelBox(len, 0.26, T * 1.05, 0.05), 0, 0.1, 0), dark));
-  // Рёбра жёсткости с обеих сторон
-  const ribs = Math.round(len / 0.75);
-  for (let i = 0; i < ribs; i++) {
-    const x = ((i + 0.5) / ribs - 0.5) * len;
-    for (const s of [-1, 1])
-      parts.push(paint(at(bevelBox(0.16, H * 0.72, 0.14, 0.03), x, H * 0.5, s * T * 0.33), 0x69727f));
-  }
-  // Утопленная панель с предупреждающей полосой
-  for (const s of [-1, 1])
-    parts.push(paint(at(bevelBox(len * 0.9, 0.12, 0.05, 0.015), 0, H * 0.7, s * T * 0.42), 0xb98a2c, 0.5));
-  return mergeGeometries(parts)!;
-}
-
-function post(): THREE.BufferGeometry {
-  const parts = [
-    paint(at(bevelBox(0.62, H + 0.34, T * 1.3, 0.09), 0, (H + 0.34) / 2, 0), 0x4a525f),
-    paint(at(bevelBox(0.8, 0.22, T * 1.6, 0.05), 0, 0.1, 0), 0x2b303a),
-    paint(at(bevelBox(0.4, 0.1, T * 0.9, 0.03), 0, H + 0.38, 0), 0x8a94a4),
-  ];
-  return mergeGeometries(parts)!;
-}
-
-export function createWalls(): THREE.Group {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 });
-  const beacon = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.5, 0.25) });
-  const add = (geo: THREE.BufferGeometry, m: THREE.Matrix4[], material: THREE.Material, shadow = true) => {
-    const mesh = new THREE.InstancedMesh(geo, material, m.length);
-    m.forEach((x, i) => mesh.setMatrixAt(i, x));
-    mesh.castShadow = mesh.receiveShadow = shadow;
-    mesh.frustumCulled = false;
-    g.add(mesh);
-  };
-  const long = ((2 * Math.PI * (R + T / 2)) / SECTIONS) * 1.02;
-  const corner = (i: number) => {
-    const a = (i / SECTIONS) * Math.PI * 2;
-    return new THREE.Vector3(Math.cos(a) * (R + T / 2), 0, Math.sin(a) * (R + T / 2) * STRETCH);
-  };
-  const walls: THREE.Matrix4[] = [];
-  const posts: THREE.Matrix4[] = [];
-  const lights: THREE.Matrix4[] = [];
-  for (let i = 0; i < SECTIONS; i++) {
-    const a = corner(i);
-    const b = corner(i + 1);
-    const c = corner(i - 1);
-    const d = b.clone().sub(a);
-    walls.push(
-      new THREE.Matrix4()
-        .makeRotationY(Math.atan2(-d.z, d.x))
-        .scale(new THREE.Vector3((d.length() * 1.03) / long, 1, 1))
-        .setPosition(a.clone().add(b).multiplyScalar(0.5)),
-    );
-    const t = b.sub(c);
-    posts.push(new THREE.Matrix4().makeRotationY(Math.atan2(-t.z, t.x)).setPosition(a));
-    if (i % 6 === 3) lights.push(new THREE.Matrix4().setPosition(a.x, H + 0.5, a.z));
-  }
-  add(segment(long), walls, mat);
-  add(post(), posts, mat);
-  add(new THREE.SphereGeometry(0.13, 12, 8), lights, beacon, false);
-  return g;
-}
-
-/** Посадочный модуль за стеной: ориентир на пустом горизонте */
 export function createLander(): THREE.Group {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.6 });

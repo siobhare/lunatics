@@ -119,11 +119,22 @@ export class Crowd {
     for (const m of this.meshes) m.n = 0;
   }
 
-  put(species: number, pose: Pose, x: number, y: number, z: number, yaw: number, size: number, gold = 0, fade = 0): void {
+  /** place: X - куда смотрит, Y - вверх, начало - точка под ногами */
+  put(species: number, pose: Pose, place: THREE.Matrix4, size: number, gold = 0, fade = 0): void {
     if (this.used >= ROWS) return;
     const row = this.used++;
     const at = row * TEXELS * 4;
-    pose.solve(this.rigs[species].bones, x, y, z, yaw, size, this.data, at);
+    const bones = this.rigs[species].bones;
+    pose.solve(bones, 0, 0, 0, 0, size, this.data, at);
+    const e = place.elements;
+    for (let i = 0; i < bones.length; i++) {
+      const o = at + i * 12;
+      for (let c = 0; c < 4; c++) {
+        const [a, b, d] = [this.data[o + c], this.data[o + 4 + c], this.data[o + 8 + c]];
+        const w = c === 3 ? 1 : 0;
+        for (let r = 0; r < 3; r++) this.data[o + r * 4 + c] = e[r] * a + e[4 + r] * b + e[8 + r] * d + e[12 + r] * w;
+      }
+    }
     this.data[at + (TEXELS - 1) * 4] = Math.max(0, gold);
     this.data[at + (TEXELS - 1) * 4 + 2] = Math.max(0, -gold);
     this.data[at + (TEXELS - 1) * 4 + 1] = fade;

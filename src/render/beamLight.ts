@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import './shaderPatches';
 import { DEG, makeRandom } from '../sim/math';
-import { angleScale, RX, RZ, worldAngle } from './space';
 
 /** Высота фонаря над грунтом и вынос вперёд от центра человека */
 export const LAMP_HEIGHT = 2.0;
@@ -10,7 +9,8 @@ export const LAMP_FORWARD = 1.0;
 const TILT = 25 * DEG; // наклон оси прожектора вниз
 const HALF_FOV = 50 * DEG; // половина вертикального угла
 const EDGE = 1.7 * DEG; // ширина мягкой кромки луча
-const REACH = 20;
+const REACH = 21;
+
 
 /**
  * Фонарик: прожектор с маской. Обычный узкий прожектор, поднятый на высоту руки,
@@ -19,7 +19,7 @@ const REACH = 20;
  * кто освещён. Поэтому видимая граница света совпадает с игровой.
  */
 export class Beam {
-  readonly light = new THREE.SpotLight(0xffd6a0, 10, 0, HALF_FOV, 0.25, 0);
+  readonly light = new THREE.SpotLight(0xffd6a0, 10, 23, HALF_FOV, 0.25, 0);
   /** Объёмный свет в пыли: рисуется отдельным проходом поверх сцены */
   readonly volume = new THREE.Scene();
   readonly volumeMaterial: THREE.ShaderMaterial;
@@ -30,6 +30,8 @@ export class Beam {
   private halfAngle = 0;
   /** Бонус «широкий луч»: во сколько раз шире обычного */
   widen = 1;
+  /** 0 - ночь, 1 - день: на солнце луч ярче */
+  day = 0;
   /** Цвет луча: меняется в гардеробе */
   readonly tint = new THREE.Color(1, 0.78, 0.5);
   /** laser: 0 - обычный фонарь, 1 - лазер; turbo - турболуч ярче и белее */
@@ -38,8 +40,8 @@ export class Beam {
     const w = turbo * 0.35;
     const mix = (c: number, l: number) => (c + (1 - c) * w) * (1 - k) + l * k;
     this.light.color.setRGB(mix(r, 0.15), mix(g * 0.86, 1), mix(b * 0.7, 1));
-    this.light.intensity = 10 + 16 * k + 9 * turbo;
-    const v = 1 + turbo * 1.1;
+    this.light.intensity = 10 + 16 * k + 9 * turbo + 24 * this.day;
+    const v = 1 + turbo * 1.1 + this.day * 1.7;
     (this.volumeMaterial.uniforms.uTint.value as THREE.Vector3).set(mix(r, 0.1) * v, mix(g, 2.4) * v, mix(b, 3.9) * v);
   }
   /** Общие для пыли и объёмного света параметры луча */
@@ -49,7 +51,6 @@ export class Beam {
     uHalf: { value: 0.1 },
     uEdge: { value: EDGE },
     uTime: { value: 0 },
-    uArena: { value: new THREE.Vector2(RX, RZ) },
   };
 
   constructor(detail: THREE.Texture) {
@@ -77,7 +78,7 @@ export class Beam {
         uTint: { value: new THREE.Vector3(1, 0.78, 0.5) },
         uDepth: { value: null },
         uShadow: { value: null },
-        uShadowMatrix: { value: l.shadow.matrix },
+        uShadowMatrix: { value: new THREE.Matrix4() },
         uInvViewProj: { value: new THREE.Matrix4() },
         uCam: { value: new THREE.Vector3() },
         uResolution: { value: new THREE.Vector2() },
@@ -91,7 +92,7 @@ export class Beam {
         uniform sampler2DShadow uShadow;
         uniform mat4 uShadowMatrix, uInvViewProj;
         uniform vec3 uCam, uLamp, uTint;
-        uniform vec2 uDir, uResolution, uArena;
+        uniform vec2 uDir, uResolution;
         uniform float uHalf, uEdge, uTime;
         float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
         // Сужает отрезок луча зрения полупространством dot(n, p - o) <= 0
@@ -124,12 +125,12 @@ export class Beam {
             float d = max(dot(q, fwd), 0.02);
             float ang = abs(atan(dot(q, side), d));
             float edge = 1.0 - smoothstep(uHalf - uEdge * 1.3, uHalf + uEdge * 0.4, ang);
-            float axis = -d * 0.045; // ось луча чуть опускается к стене
-            float thick = 0.10 + d * 0.075;
+            float axis = -d * d * 0.0185 - 1.25 * smoothstep(0.0, 9.0, d); // ось луча стелется вдоль планеты
+            float thick = 0.10 + d * 0.07;
             float v = (q.y - axis) / thick;
             float dens = edge * exp(-v * v) * (0.30 + 1.6 / (1.0 + d * 0.42));
             if (dens < 0.004) continue;
-            dens *= smoothstep(1.04, 0.985, length(p.xz / uArena)); // за стеной луча нет
+            dens *= smoothstep(21.0, 9.0, d);
             float n = texture2D(uNoise, p.xz * 0.045 + vec2(uTime * 0.006, p.y * 0.05)).b
                     + texture2D(uNoise, p.xz * 0.013 - vec2(uTime * 0.004, p.y * 0.03)).b;
             dens *= 0.25 + n * n * 0.75;
@@ -152,7 +153,7 @@ export class Beam {
     for (let i = 0; i < n; i++) {
       const a = rnd() * Math.PI * 2;
       const d = Math.sqrt(rnd());
-      pos.set([Math.cos(a) * d * RX, 0.1 + rnd() ** 1.4 * 2.6, Math.sin(a) * d * RZ], i * 3);
+      pos.set([Math.cos(a) * d * 13, 0.1 + rnd() ** 1.4 * 2.6, Math.sin(a) * d * 13], i * 3);
       seed[i] = rnd();
     }
     const geo = new THREE.BufferGeometry();
@@ -170,11 +171,12 @@ export class Beam {
           vec3 p = position;
           float t = uTime * (0.15 + aSeed * 0.25) + aSeed * 40.0;
           p += vec3(sin(t), sin(t * 0.7 + 2.0) * 0.5, cos(t * 0.9)) * 0.45;
+          p.y -= dot(p.xz, p.xz) * 0.0185;
           vec3 q = p - uLamp;
           float d = q.x * uDir.x + q.z * uDir.y;
           float s = q.z * uDir.x - q.x * uDir.y;
           float in1 = d > 0.0 ? 1.0 - smoothstep(uHalf - uEdge, uHalf + uEdge * 0.3, abs(atan(s, d))) : 0.0;
-          float v = (q.y + d * 0.045) / (0.25 + d * 0.09);
+          float v = (q.y + d * d * 0.0185 + 1.0 * smoothstep(0.0, 9.0, d)) / (0.25 + d * 0.09);
           vB = in1 * exp(-v * v) * (0.35 + 1.4 / (1.0 + d * 0.25)) * (0.4 + 0.6 * sin(t * 3.0 + aSeed * 9.0));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
@@ -207,7 +209,7 @@ export class Beam {
     const near = 0.12;
     const v = [
       [-0.1, 1.1, -near], [-0.1, 1.1, near], [-0.1, -2.2, -near], [-0.1, -2.2, near],
-      [REACH, 1.1, -w], [REACH, 1.1, w], [REACH, -2.2, -w], [REACH, -2.2, w],
+      [REACH, 1.1, -w], [REACH, 1.1, w], [REACH, -11, -w], [REACH, -11, w],
     ];
     const f = [0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5, 0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6];
     const g = this.shape.geometry;
@@ -215,28 +217,36 @@ export class Beam {
     g.setIndex(f);
   }
 
-  /** aim - угол на площадке */
-  update(aim: number, time: number, ox = 0, oz = 0): void {
-    // Площадка в мире чуть вытянута вглубь, поэтому угол луча зависит от направления
-    const half = Math.atan(Math.tan(this.halfAngle * this.widen) * angleScale(aim));
-    this.shared.uHalf.value = half;
-    this.light.shadow.aspect = Math.tan(half) / Math.tan(this.halfAngle);
-    aim = worldAngle(aim);
+  /** Система отсчёта астронавта: X - его «север», Y - вверх от планеты, начало у ног */
+  readonly frame = new THREE.Matrix4();
+  readonly unframe = new THREE.Matrix4();
+
+  /** aim - угол от «севера» */
+  update(frame: THREE.Matrix4, aim: number, time: number): void {
+    this.frame.copy(frame);
+    this.unframe.copy(frame).invert();
+    const half = this.halfAngle * this.widen;
+    const l = this.light;
+    l.shadow.aspect = Math.tan(half) / Math.tan(this.halfAngle);
     const cx = Math.cos(aim);
     const cz = Math.sin(aim);
-    this.light.position.set(ox + cx * LAMP_FORWARD, LAMP_HEIGHT, oz + cz * LAMP_FORWARD);
-    this.light.target.position.set(
-      ox + cx * (LAMP_FORWARD + 10),
-      LAMP_HEIGHT - 10 * Math.tan(TILT),
-      oz + cz * (LAMP_FORWARD + 10),
-    );
-    this.light.target.updateMatrixWorld();
-    this.shared.uLamp.value.copy(this.light.position);
-    this.shared.uDir.value.set(cx, cz);
-    this.shared.uTime.value = time;
-    this.shape.position.copy(this.light.position);
+    const lamp = this.shared.uLamp.value.set(cx * LAMP_FORWARD, LAMP_HEIGHT, cz * LAMP_FORWARD);
+    l.position.copy(lamp).applyMatrix4(frame);
+    l.target.position.set(cx * (LAMP_FORWARD + 10), LAMP_HEIGHT - 10 * Math.tan(TILT), cz * (LAMP_FORWARD + 10)).applyMatrix4(frame);
+    l.target.updateMatrixWorld();
+    l.shadow.camera.up.setFromMatrixColumn(frame, 1);
+    const u = this.shared;
+    u.uHalf.value = half;
+    u.uDir.value.set(cx, cz);
+    u.uTime.value = time;
+    this.shape.position.copy(lamp);
     this.shape.rotation.y = -aim;
     this.shape.scale.z = this.widen * 1.1;
+    for (const o of [this.volume, this.motes] as THREE.Object3D[]) {
+      o.matrixAutoUpdate = false;
+      o.matrix.copy(frame);
+      o.matrixWorldNeedsUpdate = true;
+    }
   }
 
   private drawMask(): void {

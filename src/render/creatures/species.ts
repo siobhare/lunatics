@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MonsterKind } from '../../config';
 import { clamp, lerp } from '../../sim/math';
 import { noise3 } from '../noise';
+import { createDevon } from './devon';
 import { createMore } from './species2';
 import { hide, Pose, RigBuilder, type Rig, type V3 } from './rig';
 
@@ -50,7 +51,7 @@ const TAU = PI * 2;
 const sides = [-1, 1] as const;
 
 /** Многоногая походка: ноги i и i+1 в противофазе */
-function crawl(p: Pose, legs: number[][], a: Act, reach: number, lift: number): void {
+export function crawl(p: Pose, legs: number[][], a: Act, reach: number, lift: number): void {
   legs.forEach(([hip, knee], i) => {
     const s = i % 2 ? 1 : -1;
     const ph = a.stride + ((i >> 1) % 2 ? 0 : PI) + (i % 2 ? PI : 0);
@@ -64,7 +65,7 @@ function crawl(p: Pose, legs: number[][], a: Act, reach: number, lift: number): 
 }
 
 /** Изгиб цепочки костей волной: щупальца, усы, хвосты */
-function wave(p: Pose, chain: number[], t: number, side: number, amp: number, lag = 0.8): void {
+export function wave(p: Pose, chain: number[], t: number, side: number, amp: number, lag = 0.8): void {
   chain.forEach((b, i) => {
     p.rx[b] += sin(t - i * lag) * amp * (0.6 + i * 0.35) * side;
     p.rz[b] += cos(t * 0.8 - i * lag) * amp * (0.5 + i * 0.3);
@@ -809,9 +810,10 @@ function crystalSlug(): Species {
 /** Порядок важен: номер вида связан с повадками в sim/monster.ts */
 export function createSpecies(): Record<MonsterKind, Species[]> {
   const more = createMore();
+  const old = createDevon();
   return {
-    small: [selenite(), eyeling(), sporeling(), ...more.small],
-    medium: [brainer(), squidder(), mantis(), ...more.medium],
-    large: [shellback(), cyclops(), crystalSlug(), ...more.large],
+    small: [selenite(), eyeling(), sporeling(), ...more.small, ...old.small],
+    medium: [brainer(), squidder(), mantis(), ...more.medium, ...old.medium],
+    large: [shellback(), cyclops(), crystalSlug(), ...more.large, ...old.large],
   };
 }

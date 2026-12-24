@@ -8,7 +8,7 @@ const TAU = PI * 2;
 const sides = [-1, 1] as const;
 
 /** Большие мультяшные глаза: веки закрываются костью */
-function face(b: RigBuilder, head: number, x: number, y: number, z: number, r: number, iris: number, skin: number): number[] {
+export function face(b: RigBuilder, head: number, x: number, y: number, z: number, r: number, iris: number, skin: number): number[] {
   return sides.map((s) => {
     const e = b.bone(head, x, y, s * z);
     b.eye(e, [x, y, s * z], r, [1, 0.12, s * 0.12], 0xffffff, iris, 1.1, 0.34);
@@ -21,7 +21,7 @@ function face(b: RigBuilder, head: number, x: number, y: number, z: number, r: n
   });
 }
 
-function grin(b: RigBuilder, bone: number, x: number, y: number, w: number, teeth: number): void {
+export function grin(b: RigBuilder, bone: number, x: number, y: number, w: number, teeth: number): void {
   const pts: V3[] = [];
   for (let i = 0; i <= 6; i++) {
     const k = i / 3 - 1;

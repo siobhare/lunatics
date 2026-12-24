@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { makeRandom } from '../sim/math';
-import type { PlanetId } from './planets';
 
 /** Направление лунного «солнца» по отношению к площадке */
 export const SUN = new THREE.Vector3(-0.62, 0.62, -0.42).normalize();
 
-function createStars(): THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> {
+export function createStars(): THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> {
   const rnd = makeRandom(5);
   const n = 5200;
   const pos = new Float32Array(n * 3);
@@ -31,7 +30,7 @@ function createStars(): THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
 }
 
 /** Земля: океаны, материки, облака и ореол атмосферы считаются прямо в шейдере */
-function createEarth(): THREE.Mesh {
+export function createEarth(): THREE.Mesh {
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(2.6, 2.6),
     new THREE.ShaderMaterial({
@@ -108,7 +107,7 @@ export function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture 
   return tex;
 }
 
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
   float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float n2(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
@@ -132,7 +131,7 @@ function card(size: number, fragmentShader: string): THREE.Mesh<THREE.PlaneGeome
 }
 
 /** Сатурн: полосатый шар, кольца с щелью Кассини, тень шара на кольцах и колец на шаре */
-function createSaturn() {
+export function createSaturn() {
   return card(2.5, /* glsl */ `
     const float SB = 0.38, CB = 0.925; // наклон колец к наблюдателю
     float ring(float r) { // плотность колец по расстоянию
@@ -179,7 +178,7 @@ function createSaturn() {
 }
 
 /** Фобос: изрытая глыба неправильной формы */
-function createPhobos() {
+export function createPhobos() {
   return card(1.3, /* glsl */ `
     float hgt(vec2 p) {
       float h = fb(p * 1.6 + 4.0) * 0.5;
@@ -204,7 +203,7 @@ function createPhobos() {
 }
 
 /** Простой шарик с фазой: дальние спутники */
-function createBall(r: number, g: number, b: number, fuzz = 0) {
+export function createBall(r: number, g: number, b: number, fuzz = 0) {
   return card(1.4, /* glsl */ `
     void main() {
       float r = length(vP); vec3 c = vec3(${r.toFixed(2)}, ${g.toFixed(2)}, ${b.toFixed(2)});
@@ -217,7 +216,7 @@ function createBall(r: number, g: number, b: number, fuzz = 0) {
 }
 
 /** Солнце сквозь пыль Марса: маленькое, с голубоватым ореолом */
-function createMarsSun() {
+export function createMarsSun() {
   return card(5, /* glsl */ `
     void main() {
       float r = length(vP);
@@ -228,7 +227,7 @@ function createMarsSun() {
 }
 
 /** Юпитер: пояса, завихрения и Большое красное пятно */
-function createJupiter() {
+export function createJupiter() {
   return card(1.15, /* glsl */ `
     void main() {
       float r2 = dot(vP, vP); if (r2 > 1.0) { float g = exp(-(sqrt(r2) - 1.0) * 26.0); gl_FragColor = vec4(vec3(0.5, 0.35, 0.2) * g * 0.5, 0.0); return; }
@@ -246,7 +245,7 @@ function createJupiter() {
 }
 
 /** Уран или Нептун: гладкий шар и тонкие кольца */
-function createIceGiant(a: string, b: string, tilt: number, ring: number) {
+export function createIceGiant(a: string, b: string, tilt: number, ring: number) {
   return card(2.1, /* glsl */ `
     void main() {
       float c = cos(${tilt.toFixed(2)}), s = sin(${tilt.toFixed(2)}); vec2 q = mat2(c, -s, s, c) * vP;
@@ -267,7 +266,7 @@ function createIceGiant(a: string, b: string, tilt: number, ring: number) {
 }
 
 /** Солнце: кипящий диск, корона и лучи */
-function createSun(r: number, g: number, b: number) {
+export function createSun(r: number, g: number, b: number) {
   return card(4, /* glsl */ `
     void main() {
       float r = length(vP), a = atan(vP.y, vP.x); vec3 c = vec3(${r.toFixed(2)}, ${g.toFixed(2)}, ${b.toFixed(2)});
@@ -280,7 +279,7 @@ function createSun(r: number, g: number, b: number) {
 }
 
 /** Чёрная дыра: тень, раскалённый диск и его отражение над и под ней */
-function createHole() {
+export function createHole() {
   return card(3.4, /* glsl */ `
     vec3 disk(float r, float a, float turn) {
       float w = fb(vec2(a * 2.0 - uTime * 0.7 / r, r * 5.0)); float k = smoothstep(1.35, 1.6, r) * smoothstep(3.3, 1.9, r);
@@ -297,155 +296,3 @@ function createHole() {
     }`);
 }
 
-interface Body {
-  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  /** Азимут в градусах, высота на экране (-1..1) и размер в половинах высоты кадра */
-  az: number;
-  y: number;
-  size: number;
-}
-
-/** Небо планеты: фон, звёзды и то, что на нём висит */
-export class Sky {
-  readonly group = new THREE.Group();
-  /** Молния на Венере: 0..1 */
-  bolt = 0;
-  onThunder: () => void = () => {};
-  private readonly stars = createStars();
-  private readonly dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly bodies: Record<PlanetId, Body[]>;
-  private planet: PlanetId = 'moon';
-  private nextBolt = 3;
-
-  constructor() {
-    const tri = new THREE.BufferGeometry();
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    this.dome = new THREE.Mesh(
-      tri,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        uniforms: { uTime: { value: 0 }, uKind: { value: 0 }, uAspect: { value: 16 / 9 }, uBolt: { value: new THREE.Vector3() }, uHorizon: { value: 0.5 }, uYaw: { value: 0 }, uTintA: { value: new THREE.Vector3() }, uTintB: { value: new THREE.Vector3() } },
-        vertexShader: `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.99999, 1.0); }`,
-        fragmentShader: /* glsl */ `
-          varying vec2 vUv; uniform float uTime, uKind, uAspect, uHorizon, uYaw; uniform vec3 uTintA, uTintB; uniform vec3 uBolt; ${NOISE}
-          void main() {
-            vec2 p = vec2((vUv.x - 0.5) * uAspect + uYaw, vUv.y);
-            float up = clamp((vUv.y - uHorizon) / (1.05 - uHorizon), 0.0, 1.0);
-            vec3 c;
-            if (uKind < 0.5) { // безвоздушное небо: чернота и полоса Млечного Пути
-              float d = dot(p - vec2(0.2, 0.75), normalize(vec2(-0.45, 1.0)));
-              float dust = fb(p * 5.0);
-              float band = exp(-d * d * 26.0) * (0.35 + dust) * smoothstep(0.75, 0.35, fb(p * 7.0 + 5.0) * exp(-d * d * 160.0) * 1.4);
-              c = vec3(0.030, 0.034, 0.052) * band + vec3(0.02, 0.014, 0.02) * band * dust;
-              // Туманность своего цвета у каждой планеты
-              float neb = fb(p * 2.2 + 11.0) * fb(p * 4.3 - uTime * 0.004);
-              c = c * 1.4 + mix(uTintA, uTintB, fb(p * 1.7 + 3.0)) * smoothstep(0.16, 0.5, neb);
-              float cur = fb(vec2(p.x * 2.0 + uTime * 0.03, uTime * 0.05));
-              float aur = (vUv.y - 0.72 - cur * 0.2) * 9.0;
-              c += uTintB * 0.9 * exp(-aur * aur) * n2(vec2(p.x * 26.0, uTime * 0.6)) * cur;
-            } else if (uKind < 1.5) { // Венера: сплошные клубящиеся тучи
-              vec2 q = p * vec2(1.6, 3.2) + vec2(uTime * 0.02, 0.0);
-              float w = fb(q + 1.6 * fb(q * 0.9 + uTime * 0.012));
-              float f = fb(q * 2.3 + w * 2.2 - uTime * 0.02);
-              c = mix(vec3(0.16, 0.065, 0.018), vec3(0.85, 0.50, 0.15), smoothstep(0.25, 0.8, w * 0.65 + f * 0.45));
-              c = mix(c, vec3(0.44, 0.22, 0.065), 0.55 * (1.0 - up)) * (0.55 + 0.5 * up);
-              c += vec3(1.3, 0.8, 0.3) * exp(-length((p - uYaw * vec2(1.0, 0.0) - vec2(-0.55, 0.92)) * vec2(1.0, 1.4)) * 4.5) * (0.4 + w);
-              float l = length(p - vec2(uYaw, 0.0) - uBolt.xy);
-              c += vec3(1.5, 1.35, 1.1) * uBolt.z * exp(-l * 3.2) * (0.35 + 1.6 * f);
-            } else { // Марс: пыльное небо цвета ириски
-              float hz = fb(p * vec2(1.4, 5.0) + vec2(uTime * 0.008, 0.0));
-              c = mix(vec3(0.40, 0.20, 0.115), vec3(0.13, 0.062, 0.05), smoothstep(0.0, 1.0, up));
-              c += vec3(0.10, 0.075, 0.06) * smoothstep(0.52, 0.8, hz) * (0.3 + up);
-            }
-            gl_FragColor = vec4(c * (uKind > 0.5 ? 0.8 : 1.0), 1.0);
-          }`,
-      }),
-    );
-    this.dome.frustumCulled = false;
-    this.dome.renderOrder = -30;
-    this.stars.renderOrder = -29;
-    this.stars.material.transparent = true;
-    const at = (mesh: THREE.Mesh, az: number, y: number, size: number): Body => ({ mesh: mesh as Body['mesh'], az, y, size });
-    const sun = (az: number, size: number, y = 0.74) => at(createSun(1, 0.86, 0.6), az, y, size);
-    const ball = createBall;
-    this.bodies = {
-      moon: [at(createEarth(), -62, 0.6, 0.2), sun(-108, 0.07, 0.8), at(ball(0.9, 0.6, 0.45, 0.4), -20, 0.85, 0.012)],
-      venus: [],
-      mars: [
-        at(createMarsSun(), -48, 0.7, 0.036),
-        at(createPhobos(), -100, 0.66, 0.13),
-        at(ball(0.8, 0.62, 0.5), 20, 0.8, 0.024),
-        // Земля отсюда просто яркая голубая звезда
-        at(ball(1.6, 2.4, 4.0, 0.9), -75, 0.88, 0.01),
-      ],
-      mercury: [sun(-70, 0.2, 0.62), at(ball(2.4, 2.0, 1.4, 0.8), 30, 0.8, 0.012), at(ball(1.2, 1.9, 3.4, 0.8), 40, 0.7, 0.01)],
-      io: [at(createJupiter(), -62, 0.6, 0.42), sun(150, 0.035), at(ball(0.9, 0.95, 1.05), -20, 0.86, 0.03)],
-      europa: [at(createJupiter(), -110, 0.62, 0.27), sun(-10, 0.035), at(ball(1.2, 1.0, 0.35), -60, 0.8, 0.036), at(ball(0.7, 0.65, 0.6), 80, 0.75, 0.04)],
-      iapetus: [at(createSaturn(), -62, 0.58, 0.22), sun(-150, 0.024), at(ball(1.0, 0.62, 0.22, 0.6), -112, 0.72, 0.035), at(ball(0.85, 0.86, 0.9), -30, 0.9, 0.014)],
-      miranda: [at(createIceGiant('0.42,0.78,0.80', '0.62,0.95,0.92', 1.35, 0.55), -64, 0.6, 0.3), sun(100, 0.018), at(ball(0.7, 0.72, 0.75), -115, 0.76, 0.03)],
-      triton: [at(createIceGiant('0.10,0.20,0.72', '0.24,0.45,1.0', 0.4, 0.22), -64, 0.6, 0.27), sun(-140, 0.014), at(ball(0.6, 0.6, 0.62), 20, 0.8, 0.015)],
-      pluto: [at(ball(0.62, 0.58, 0.56), -64, 0.62, 0.17), sun(-120, 0.011), at(ball(0.8, 0.8, 0.85), 10, 0.85, 0.012)],
-      jungle: [at(createSun(1, 0.5, 0.3), -48, 0.66, 0.1), at(createSun(0.5, 0.75, 1), -82, 0.78, 0.045), at(createIceGiant('0.55,0.20,0.60', '0.95,0.45,0.75', 0.5, 0.8), 100, 0.62, 0.2)],
-      abyss: [at(createHole(), -64, 0.58, 0.2), at(createSun(0.6, 0.75, 1), 90, 0.74, 0.03)],
-    };
-    this.group.add(this.dome, this.stars);
-    for (const b of Object.values(this.bodies).flat()) {
-      b.mesh.frustumCulled = false;
-      b.mesh.renderOrder = -20;
-      this.group.add(b.mesh);
-    }
-    this.set('moon');
-  }
-
-  set(planet: PlanetId): void {
-    this.planet = planet;
-    const u = this.dome.material.uniforms;
-    const airy = planet === 'venus' || planet === 'mars';
-    u.uKind.value = planet === 'venus' ? 1 : planet === 'mars' ? 2 : 0;
-    const tint: Partial<Record<PlanetId, [number[], number[]]>> = {
-      moon: [[0.02, 0.05, 0.16], [0.09, 0.04, 0.18]], mercury: [[0.14, 0.07, 0.02], [0.2, 0.1, 0.03]], io: [[0.12, 0.09, 0.02], [0.16, 0.05, 0.1]],
-      europa: [[0.01, 0.1, 0.2], [0.03, 0.2, 0.24]], iapetus: [[0.09, 0.06, 0.14], [0.16, 0.1, 0.07]], miranda: [[0.01, 0.12, 0.13], [0.04, 0.2, 0.15]],
-      triton: [[0.05, 0.05, 0.24], [0.2, 0.05, 0.2]], pluto: [[0.06, 0.05, 0.13], [0.14, 0.08, 0.1]], jungle: [[0.04, 0.26, 0.24], [0.34, 0.07, 0.4]], abyss: [[0.22, 0.05, 0.24], [0.3, 0.13, 0.04]],
-    };
-    u.uTintA.value.fromArray(tint[planet]?.[0] ?? [0, 0, 0]);
-    u.uTintB.value.fromArray(tint[planet]?.[1] ?? [0, 0, 0]);
-    // У каждой планеты свой наклон оси: созвездия на небе повёрнуты по-своему
-    const k = Object.keys(this.bodies).indexOf(planet);
-    this.stars.rotation.set(k * 1.3, k * 2.1, k * 0.7);
-    this.stars.material.color.setScalar(planet === 'abyss' ? 1.6 : planet === 'jungle' ? 1.3 : 1);
-    this.stars.visible = !airy;
-    for (const [id, list] of Object.entries(this.bodies)) for (const b of list) b.mesh.visible = id === planet;
-  }
-
-  /** Тела закреплены по азимуту: камера поворачивается, и они проплывают мимо */
-  update(cam: THREE.PerspectiveCamera, time: number, dt: number): void {
-    const u = this.dome.material.uniforms;
-    u.uTime.value = time;
-    this.bolt = Math.max(0, this.bolt - dt * 3.2);
-    if (this.planet === 'venus' && dt > 0 && (this.nextBolt -= dt) <= 0) {
-      this.nextBolt = Math.random() < 0.35 ? 0.16 : 2.5 + Math.random() * 6;
-      this.bolt = 1;
-      u.uBolt.value.set((Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.4), 0.65 + Math.random() * 0.3, 1);
-      if (this.nextBolt > 1) this.onThunder();
-    }
-    u.uBolt.value.z = this.bolt ** 2;
-    const f = cam.getWorldDirection(new THREE.Vector3());
-    const yaw = Math.atan2(f.z, f.x);
-    const tan = Math.tan((cam.fov * Math.PI) / 360);
-    u.uYaw.value = yaw * 1.2;
-    u.uHorizon.value = 0.4;
-    const half = tan * 600;
-    // Чем круче камера смотрит вниз, тем выше к краю кадра прижато небо
-    const lift = Math.max(0, -f.y - 0.35) * 0.5;
-    for (const b of this.bodies[this.planet]) {
-      const a = Math.atan2(Math.sin((b.az * Math.PI) / 180 - yaw), Math.cos((b.az * Math.PI) / 180 - yaw));
-      b.mesh.visible = Math.abs(a) < 1.35;
-      if (!b.mesh.visible) continue;
-      b.mesh.position.set(Math.tan(a) * 600, (b.y + lift) * half, -600).applyMatrix4(cam.matrixWorld);
-      b.mesh.quaternion.copy(cam.quaternion);
-      b.mesh.scale.setScalar(half * b.size);
-      b.mesh.material.uniforms.uTime.value = time;
-    }
-  }
-}

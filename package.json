@@ -1,8 +1,8 @@
 {
   "name": "lunatics",
-  "productName": "Лунатики",
-  "version": "2.0.0",
-  "description": "3D-игра: астронавт с фонариком против лунатиков, которые боятся света",
+  "productName": "Лунатики 3D: Земляне",
+  "version": "3.0.0",
+  "description": "3D-игра: астронавт с фонариком на тринадцати круглых планетах",
   "author": "siobhare",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
