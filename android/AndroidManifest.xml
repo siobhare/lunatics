@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.lunatiki2" android:versionCode="1" android:versionName="2.0.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.lunatiki3">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
   <uses-feature android:glEsVersion="0x00030000" android:required="true" />
   <application android:label="@string/name" android:icon="@mipmap/icon" android:hardwareAccelerated="true" android:allowBackup="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">

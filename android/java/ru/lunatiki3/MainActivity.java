@@ -1,9 +1,10 @@
-package ru.lunatiki2;
+package ru.lunatiki3;
 
 import android.app.Activity;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -24,7 +25,7 @@ public class MainActivity extends Activity {
     s.setMediaPlaybackRequiresUserGesture(false);
     s.setSupportZoom(false);
     s.setTextZoom(100); // крупный системный шрифт не должен ломать экраны
-    s.setUserAgentString(s.getUserAgentString() + " LunatikiApp");
+    web.addJavascriptInterface(this, "LunatikiApp"); // кнопка «Выход» в меню игры
     setContentView(web);
     web.loadUrl("file:///android_asset/game.html");
   }
@@ -51,6 +52,16 @@ public class MainActivity extends Activity {
     super.onResume();
     web.resumeTimers();
     web.onResume();
+  }
+
+  @JavascriptInterface
+  public void exit() {
+    runOnUiThread(new Runnable() {
+      @Override
+      public void run() {
+        finishAndRemoveTask();
+      }
+    });
   }
 
   @Override
