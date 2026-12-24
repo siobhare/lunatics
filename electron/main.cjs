@@ -1,11 +1,22 @@
 // Оболочка для Windows: открывает собранную игру в собственном окне без браузера
 const { app, BrowserWindow, Menu, shell } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 
 // На ноутбуках с двумя видеокартами просим мощную
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-app.setPath('userData', path.join(app.getPath('appData'), 'Лунатики2'));
+const data = path.join(app.getPath('appData'), 'lunatiki2');
+// Сборка до переименования хранила прогресс в папке со старым названием: переносим
+const old = path.join(app.getPath('appData'), 'Лунатики2');
+if (fs.existsSync(old) && !fs.existsSync(data)) {
+  try {
+    fs.renameSync(old, data);
+  } catch {
+    // Старая копия ещё запущена: начнём с чистого листа
+  }
+}
+app.setPath('userData', data);
 Menu.setApplicationMenu(null);
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -18,7 +29,7 @@ else
       minHeight: 360,
       fullscreen: true,
       backgroundColor: '#05070c',
-      title: 'Лунатики2',
+      title: 'Лунатики',
       icon: path.join(__dirname, 'icon.png'),
       webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
     });

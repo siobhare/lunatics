@@ -1,4 +1,4 @@
-# Lunatics 2
+# Lunatics
 
 A 3D arcade game about an astronaut with a flashlight. At night the lunatics crawl out of their moon burrows, and all of them are afraid of light. Catch one in the beam and it panics, runs and bursts against the wall.
 

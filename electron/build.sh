@@ -1,6 +1,6 @@
 #!/bin/sh
 # Собирает один файл для Windows x64. Работает в Linux, Windows и Wine не нужны.
-# Нужны пакеты: nsis, unzip, curl. Запуск из корня: npm run build && sh electron/build.sh Лунатики2.exe
+# Нужны пакеты: nsis, unzip, curl. Запуск из корня: npm run build && sh electron/build.sh Лунатики.exe
 set -e
 export LC_ALL=C.UTF-8
 ELECTRON=45.8.2
@@ -14,10 +14,10 @@ rm "$B/app/resources/default_app.asar"
 find "$B/app/locales" -type f ! -name ru.pak ! -name en-US.pak -delete
 cp dist/index.html "$B/src/game.html"
 cp electron/main.cjs electron/icon.png "$B/src/"
-echo '{"name":"lunatiki2","productName":"Лунатики2","version":"2.0.0","main":"main.cjs"}' > "$B/src/package.json"
+echo '{"name":"lunatiki2","productName":"Лунатики","version":"2.0.0","main":"main.cjs"}' > "$B/src/package.json"
 npx asar pack "$B/src" "$B/app/resources/app.asar"
-mv "$B/app/electron.exe" "$B/app/Лунатики2.exe"
-node electron/resources.mjs "$B/app/Лунатики2.exe" electron/icon.ico
+mv "$B/app/electron.exe" "$B/app/Лунатики.exe"
+node electron/resources.mjs "$B/app/Лунатики.exe" electron/icon.ico
 cp electron/icon.ico "$B/icon.ico"
 # STAMP меняется с каждой сборкой: новая версия распакуется поверх старой
 makensis -INPUTCHARSET UTF8 -DSRC="$B" -DOUT="$OUT" -DSTAMP="$(date +%s)" electron/game.nsi

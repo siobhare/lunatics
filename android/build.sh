@@ -3,7 +3,7 @@
 # Нужны пакеты Ubuntu: aapt dalvik-exchange libandroid-23-java zipalign apksigner и JDK 17 или новее.
 # Ключ подписи в репозитории не хранится. Создать свой:
 #   keytool -genkeypair -keystore my.jks -alias game -keyalg RSA -keysize 2048 -validity 20000
-# Запуск из корня: npm run build && KEYSTORE=my.jks KEYSTORE_PASSWORD=... sh android/build.sh Лунатики2.apk
+# Запуск из корня: npm run build && KEYSTORE=my.jks KEYSTORE_PASSWORD=... sh android/build.sh Лунатики.apk
 set -e
 : "${KEYSTORE:?укажите путь к ключу подписи}" "${KEYSTORE_PASSWORD:?укажите пароль ключа}"
 export KEYSTORE_PASSWORD

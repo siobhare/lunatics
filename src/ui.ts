@@ -86,7 +86,7 @@ export function showMenu(
   const i = save.unlocked - 1;
   const panel = showScreen(
     'title',
-    'Лунатики2',
+    'Лунатики',
     started ? `<p class="purse"><span>★ ${stars}</span>${dustTag(save.dust)}</p>` : '<p class="lead">Они боятся света. Поймайте в&nbsp;луч, и&nbsp;лунатик с&nbsp;разбега лопнет о&nbsp;стену!</p>',
     [
       { text: started ? `Играть: ${PLANETS[Math.floor(i / PER_PLANET)].title} ${(i % PER_PLANET) + 1}` : 'Играть', action: a.play, main: true },

@@ -921,7 +921,7 @@ select option {
   .big i.on { animation: none; }
 }
 
-/* ── Лунатики2 ── */
+/* ── Лунатики ── */
 .title h1 { font-size: calc(var(--u) * 13); }
 .panel.menu { gap: calc(var(--u) * 1.6); }
 .perk.on { outline: calc(var(--u) * 0.5) solid #ffd23a; }

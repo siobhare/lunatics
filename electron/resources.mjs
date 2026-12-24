@@ -15,11 +15,11 @@ info.setFileVersion(2, 0, 0, 0);
 info.setProductVersion(2, 0, 0, 0);
 for (const lang of info.getAllLanguagesForStringValues())
   info.setStringValues(lang, {
-    ProductName: 'Лунатики2',
-    FileDescription: 'Лунатики2',
+    ProductName: 'Лунатики',
+    FileDescription: 'Лунатики',
     CompanyName: 'siobhare',
-    InternalName: 'Lunatics2',
-    OriginalFilename: 'Лунатики2.exe',
+    InternalName: 'Lunatics',
+    OriginalFilename: 'Лунатики.exe',
     LegalCopyright: '© 2026 siobhare',
   });
 info.outputToResourceEntries(res.entries);
