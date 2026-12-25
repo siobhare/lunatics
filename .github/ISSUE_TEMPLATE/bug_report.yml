@@ -12,8 +12,8 @@ body:
   - type: input
     id: where
     attributes:
-      label: Планета и волна
-      placeholder: Марс, волна 3
+      label: Планета и уровень
+      placeholder: Марс 5, сложность средняя
   - type: dropdown
     id: build
     attributes:

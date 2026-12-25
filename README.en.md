@@ -1,21 +1,23 @@
-# Lunatics 3D: Earthlings
+# Lunatics 4D
 
 A 3D arcade game about an astronaut with a flashlight on tiny round planets. The lunatics are afraid of light: keep one in the beam until it runs fast enough to leave the planet and pop in space.
 
 **[▶ Play in the browser](https://siobhare.github.io/lunatics/)** · [Download](https://github.com/siobhare/lunatics/releases/latest) · [Русская версия](README.md)
 
-![Devonian Earth](docs/screenshots/earth.jpg)
+![Menu: the astronaut lights up the lunatics](docs/screenshots/menu.jpg)
 
 ## Download
 
-Builds are in [Releases](https://github.com/siobhare/lunatics/releases/latest): Windows 10+ (64-bit), Android 7+ and a single HTML file for the browser. The downloaded game works offline. Its interface and voices are in Russian. The builds are not signed with a commercial certificate, so Windows and Android will warn about an unknown developer.
+Builds are in [Releases](https://github.com/siobhare/lunatics/releases/latest): Android 7+ and a single HTML file for the browser. The downloaded game works offline. Its interface and voices are in Russian. The app is not signed with a commercial certificate, so Android will warn about an unknown developer. This version has no Windows build: on a computer, play in the browser.
 
 ## Features
 
-- 13 planets, each with its own sky, rocks, theremin tune and king
+- 13 planets with 8 levels each, unlocked one by one
 - Devonian Earth with 13 labelled prehistoric animals, lakes and early land plants
-- hills that make escape easier and hollows that make it harder
-- meteorites, geysers, twisters and blizzards
+- two players on one screen
+- three difficulties, a daily challenge and endless mode
+- workshop, wardrobe, album, awards and a local leaderboard
+- a theremin tune for every planet
 - mouse and keyboard or touch
 
 ## Controls
@@ -29,6 +31,7 @@ Builds are in [Releases](https://github.com/siobhare/lunatics/releases/latest): 
 | Grab and throw | right button or space | 🧲 |
 | Camera | `Q` `E`, wheel | none |
 | Pause | `Esc` | ⏸ or Back |
+| Quit | Pause menu | ✕ |
 
 ## Build from source
 
