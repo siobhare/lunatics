@@ -5,7 +5,7 @@ const path = require('node:path');
 // На ноутбуках с двумя видеокартами просим мощную
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-app.setPath('userData', path.join(app.getPath('appData'), 'lunatiki3'));
+app.setPath('userData', path.join(app.getPath('appData'), 'lunatiki4'));
 Menu.setApplicationMenu(null);
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -18,7 +18,7 @@ else
       minHeight: 360,
       fullscreen: true,
       backgroundColor: '#05070c',
-      title: 'Лунатики 3D: Земляне',
+      title: 'Лунатики 4D',
       icon: path.join(__dirname, 'icon.png'),
       webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
     });

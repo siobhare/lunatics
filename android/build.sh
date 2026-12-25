@@ -7,7 +7,7 @@
 set -e
 : "${KEYSTORE:?укажите путь к ключу подписи}" "${KEYSTORE_PASSWORD:?укажите пароль ключа}"
 export KEYSTORE_PASSWORD
-# Номер из package.json: 3.1.0 превращается в versionCode 30100
+# Номер из package.json: 4.0.0 превращается в versionCode 40000
 VERSION=$(node -p "require('./package.json').version")
 CODE=$(node -p "'$VERSION'.split('.').reduce((a, b) => a * 100 + +b, 0)")
 JAR=/usr/lib/android-sdk/platforms/android-23/android.jar

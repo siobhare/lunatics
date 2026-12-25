@@ -16,10 +16,10 @@ rm "$B/app/resources/default_app.asar"
 find "$B/app/locales" -type f ! -name ru.pak ! -name en-US.pak -delete
 cp dist/index.html "$B/src/game.html"
 cp electron/main.cjs electron/icon.png "$B/src/"
-echo "{\"name\":\"lunatiki3\",\"productName\":\"Лунатики 3D\",\"version\":\"$VERSION\",\"main\":\"main.cjs\"}" > "$B/src/package.json"
+echo "{\"name\":\"lunatiki4\",\"productName\":\"Лунатики 4D\",\"version\":\"$VERSION\",\"main\":\"main.cjs\"}" > "$B/src/package.json"
 npx asar pack "$B/src" "$B/app/resources/app.asar"
-mv "$B/app/electron.exe" "$B/app/Лунатики 3D.exe"
-node electron/resources.mjs "$B/app/Лунатики 3D.exe" electron/icon.ico
+mv "$B/app/electron.exe" "$B/app/Лунатики 4D.exe"
+node electron/resources.mjs "$B/app/Лунатики 4D.exe" electron/icon.ico
 cp electron/icon.ico "$B/icon.ico"
 # STAMP меняется с каждой сборкой: новая версия распакуется поверх старой
 makensis -INPUTCHARSET UTF8 -DSRC="$B" -DOUT="$OUT" -DVERSION="$VERSION" -DSTAMP="$(date +%s)" electron/game.nsi

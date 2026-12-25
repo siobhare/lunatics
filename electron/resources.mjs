@@ -16,11 +16,11 @@ info.setFileVersion(major, minor, patch, 0);
 info.setProductVersion(major, minor, patch, 0);
 for (const lang of info.getAllLanguagesForStringValues())
   info.setStringValues(lang, {
-    ProductName: 'Лунатики 3D: Земляне',
-    FileDescription: 'Лунатики 3D: Земляне',
+    ProductName: 'Лунатики 4D',
+    FileDescription: 'Лунатики 4D',
     CompanyName: 'siobhare',
-    InternalName: 'Lunatics3D',
-    OriginalFilename: 'Лунатики 3D.exe',
+    InternalName: 'Lunatics4D',
+    OriginalFilename: 'Лунатики 4D.exe',
     LegalCopyright: '© 2026 siobhare',
   });
 info.outputToResourceEntries(res.entries);
