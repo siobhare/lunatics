@@ -95,6 +95,8 @@ interface Planet {
 /** Небо вокруг Луны. Планеты - настоящие шары: у них есть день, ночь и свой поворот, а при ходьбе они смещаются */
 export class Space {
   readonly group = new THREE.Group();
+  /** Затмение, 0..1 */
+  dark = 0;
   /** Где висит Земля */
   readonly earth = EARTH.clone().multiplyScalar(230);
   private readonly far = new THREE.Group();
@@ -103,7 +105,7 @@ export class Space {
   private readonly stars = createStars();
   private readonly air = {
     uLow: { value: new THREE.Vector3() }, uHigh: { value: new THREE.Vector3() }, uSun: { value: SUN }, uEye: { value: new THREE.Vector3(0, 1, 0) },
-    uNebA: { value: new THREE.Vector3() }, uNebB: { value: new THREE.Vector3() }, uCover: { value: 0 }, uClouds: { value: 0 }, uLimb: { value: 0 }, uTime: { value: 0 },
+    uNebA: { value: new THREE.Vector3() }, uNebB: { value: new THREE.Vector3() }, uCover: { value: 0 }, uClouds: { value: 0 }, uLimb: { value: 0 }, uTime: { value: 0 }, uDark: { value: 0 },
   };
   private info!: PlanetInfo;
   private hole: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
@@ -122,7 +124,7 @@ export class Space {
         transparent: true,
         uniforms: this.air,
         vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: /* glsl */ `varying vec3 vD; uniform vec3 uLow, uHigh, uSun, uNebA, uNebB, uEye; uniform float uCover, uClouds, uLimb, uTime; ${NOISE}
+        fragmentShader: /* glsl */ `varying vec3 vD; uniform vec3 uLow, uHigh, uSun, uNebA, uNebB, uEye; uniform float uCover, uClouds, uLimb, uTime, uDark; ${NOISE}
           float cloud(vec3 d, float k) { vec3 w = abs(d); w /= w.x + w.y + w.z; return fb(d.yz * k + 3.0) * w.x + fb(d.xz * k + 7.0) * w.y + fb(d.xy * k + 11.0) * w.z; }
           void main() {
             vec3 d = normalize(vD);
@@ -135,11 +137,11 @@ export class Space {
             if (uCover > 0.0) {
               // Воздух: у края планеты дымка, выше густой цвет; на ночной стороне сквозь него видны звёзды
               float up = acos(clamp(dot(d, -uEye), -1.0, 1.0)) - uLimb;
-              float day = smoothstep(-0.35, 0.35, dot(uEye, uSun));
+              float day = smoothstep(-0.35, 0.35, dot(uEye, uSun)) * (1.0 - uDark);
               vec3 a = mix(uLow, uHigh, smoothstep(-0.12, 0.42, up));
               float w = cloud(d + uTime * 0.0015, 3.4), w2 = cloud(d * 1.3 + uTime * 0.003, 7.5);
               a = mix(a, uLow * 1.35 + 0.12, smoothstep(0.52, 0.78, w * 0.7 + w2 * 0.42) * uClouds * 0.85);
-              a += vec3(1.0, 0.75, 0.45) * pow(max(dot(d, uSun), 0.0), 6.0) * 0.35;
+              a += (1.0 - uDark) * vec3(1.0, 0.75, 0.45) * pow(max(dot(d, uSun), 0.0), 6.0) * 0.35;
               c = mix(c, a * (0.06 + 0.94 * day), uCover * (0.35 + 0.65 * day));
             }
             gl_FragColor = vec4(c, 1.0);
@@ -157,13 +159,13 @@ export class Space {
     const ball = (this.ball = new THREE.Mesh(
       new THREE.SphereGeometry(27, 48, 32),
       new THREE.ShaderMaterial({
-        uniforms: { uTime: this.clock, uTint: { value: new THREE.Vector3(1, 1, 1) } },
+        uniforms: { uTime: this.clock, uTint: { value: new THREE.Vector3(1, 1, 1) }, uDark: this.air.uDark },
         vertexShader: VERT,
-        fragmentShader: /* glsl */ `varying vec3 vQ, vN, vW; uniform float uTime; uniform vec3 uTint; ${N3}
+        fragmentShader: /* glsl */ `varying vec3 vQ, vN, vW; uniform float uTime, uDark; uniform vec3 uTint; ${N3}
           void main() {
             vec3 q = vN; float w = f3(q * 6.0 + uTime * 0.05) + f3(q * 14.0 - uTime * 0.09);
             float m = max(dot(vN, normalize(cameraPosition - vW)), 0.0);
-            gl_FragColor = vec4(mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.88, 0.62), pow(m, 0.6)) * (4.0 + 7.0 * w) * (0.45 + 0.55 * m) * uTint, 1.0);
+            gl_FragColor = vec4(mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.88, 0.62), pow(m, 0.6)) * (4.0 + 7.0 * w) * (0.45 + 0.55 * m) * uTint * (1.0 - uDark * 0.998), 1.0);
           }`,
       }),
     ));
@@ -351,7 +353,8 @@ export class Space {
     this.air.uEye.value.copy(cam.position).divideScalar(c);
     this.air.uLimb.value = Math.asin(Math.min(1, R / c));
     const day = THREE.MathUtils.smoothstep(this.air.uEye.value.dot(SUN), -0.35, 0.35);
-    this.stars.material.opacity = 1 - cover * (0.35 + 0.65 * day);
+    this.stars.material.opacity = 1 - cover * (0.35 + 0.65 * day * (1 - this.dark));
+    this.air.uDark.value = this.dark;
     this.shell.material.uniforms.uK.value = 1 - near * 0.8;
     // Сквозь плотный воздух дальние тела видны бледно, а сквозь тучи не видны вовсе
     this.bodies.visible = this.info.id !== 'venus' || near < 0.5;

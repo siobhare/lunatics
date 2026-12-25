@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Globe, R } from '../src/globe/moon';
+import { countStars, PER_PLANET, stageOf, type Stage, strength } from '../src/globe/levels';
 import { PLANETS, poolOf } from '../src/globe/planets';
 import { RULES } from '../src/globe/rules';
 import { type Input, World } from '../src/globe/world';
@@ -182,20 +183,23 @@ describe('камни и бочки', () => {
 });
 
 /** Простой игрок: светит на ближайшего и пятится от него */
-function play(seed: number, skill: number, planet = 1) {
-  const w = new World(new Globe(seed, PLANETS[planet]), makeRandom(seed));
+function play(seed: number, skill: number, planet = 1, stage?: Stage, digit = 5) {
+  const w = new World(new Globe(seed, PLANETS[planet]), makeRandom(seed), planet, stage, digit);
   let aim = 0;
   let bad = 0;
   for (let i = 0; i < 60 * 500 && !w.over && !w.won; i++) {
     const foes = w.monsters.filter((m) => m.state === 'walk').sort((a, b) => w.dist(a.n, w.me.n) - a.charge * 6 - (w.dist(b.n, w.me.n) - b.charge * 6));
     const m = foes[0];
-    if (m) {
-      const d = aimAt(w, m.n) - aim;
+    // Кристалл рядом и никто не лезет под ноги: светим на него
+    const gem = [...w.crystals].sort((a, b) => w.dist(a.n, w.me.n) - w.dist(b.n, w.me.n))[0];
+    const goal = gem && (!m || w.dist(m.n, w.me.n) > 5) ? gem : m;
+    if (goal) {
+      const d = aimAt(w, goal.n) - aim;
       aim += Math.atan2(Math.sin(d), Math.cos(d)) * skill;
     }
     const near = m && w.dist(m.n, w.me.n) < 3.2;
     if (near && foes.length > 2) w.flash();
-    w.step(DT, { mx: 0, my: near ? -1 : m && w.dist(m.n, w.me.n) > 11 ? 0.6 : 0, face: aim, aim, turbo: !!m && m.kind !== 'small' });
+    w.step(DT, { mx: 0, my: goal === gem && gem ? (w.dist(gem.n, w.me.n) > 9 ? 1 : 0) : near ? -1 : m && w.dist(m.n, w.me.n) > 11 ? 0.6 : 0, face: aim, aim, turbo: !!m && m.kind !== 'small' });
     w.takeEvents();
     for (const q of w.monsters) if (![q.n.x, q.v.x, q.h, q.p.x].every(Number.isFinite) || (q.state === 'walk' && Math.abs(len(q.n) - 1) > 1e-6)) bad++;
   }
@@ -242,4 +246,43 @@ describe('тринадцать планет', () => {
     });
     process.stdout.write('\n' + line.join('\n') + '\n');
   }, 120000);
+});
+
+describe('уровни и сложность', () => {
+  it('все восемь уровней проходятся на разных планетах', () => {
+    const lines: string[] = [];
+    for (const planet of [0, 1, 6, 12])
+      for (let i = 0; i < PER_PLANET; i++) {
+        const runs = [1, 2, 3].map((s) => play(s, 0.16, planet, stageOf(planet, i)));
+        lines.push(`${PLANETS[planet].title} ${i + 1} ${stageOf(planet, i).title}: ${runs.map((w) => `${w.won ? 'победа' : w.over ? 'поражение' : 'время'} ${Math.round(w.time)}с♥${w.hearts} ×${w.bestCombo}`).join(', ')}`);
+        if (planet < 2) expect(runs.some((w) => w.won), lines.at(-1)).toBe(true);
+      }
+    process.stdout.write('\n' + lines.join('\n') + '\n');
+  }, 240000);
+  it('король выходит только на восьмом уровне', () => {
+    for (let i = 0; i < PER_PLANET; i++) {
+      const s = stageOf(0, i);
+      expect(s.goal === 'clear' && s.from + s.waves === RULES.lastWave).toBe(i === PER_PLANET - 1);
+    }
+  });
+  it('золотой не кусается', () => {
+    const w = empty();
+    put(w, 'small', 2).gold = true;
+    run(w, 5, () => idle(3));
+    expect(w.hurts).toBe(0);
+  });
+  it('цифра сложности меняет сердца, скорость и число лунатиков плавно', () => {
+    for (let d = 2; d <= 10; d++) {
+      expect(strength(d).speed).toBeGreaterThan(strength(d - 1).speed);
+      expect(strength(d).many).toBeGreaterThan(strength(d - 1).many);
+      expect(strength(d).hearts).toBeLessThanOrEqual(strength(d - 1).hearts);
+    }
+    expect(strength(5)).toEqual({ hearts: 0, speed: 1, many: 1, field: 1, pace: 1, beam: 1, king: 1 });
+    const wins = [1, 5, 10].map((d) => [1, 2, 3, 4, 5, 6].filter((s) => play(s, 0.06, 1, stageOf(1, 7), d).won).length);
+    process.stdout.write(`победы слабого бота над королём при сложности 1, 5, 10: ${wins}\n`);
+    expect(wins[0]).toBeGreaterThanOrEqual(wins[2]);
+  }, 240000);
+  it('три звезды: без потерь и с серией', () => {
+    expect([countStars(0, 0, 1, 0), countStars(0, 0, 0, 0), countStars(0, 0, 0, 9)]).toEqual([1, 2, 3]);
+  });
 });

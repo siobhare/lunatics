@@ -4,7 +4,8 @@ import { Beam } from '../render/beamLight';
 import { createAstronaut } from '../render/creatures/astronaut';
 import { Pose, RigBuilder } from '../render/creatures/rig';
 import { type Act, createSpecies, type Species } from '../render/creatures/species';
-import { createThings } from '../render/creatures/species2';
+import { createHats, createThings } from '../render/creatures/species2';
+import { HATS, RAYS, SUITS } from '../meta';
 import { Crowd } from '../render/figures';
 import { createRegolithTexture } from '../render/noise';
 import { Pipeline, QUALITY, type QualityName } from '../render/pipeline';
@@ -19,12 +20,18 @@ import { BURROW_DEEP, type Globe, R } from './moon';
 import { RULES } from './rules';
 import { Space, SUN } from './space';
 import { add, anyTangent, bearing, cross, dot, flat, mul, toward, turn, unit, type V, v3, walk } from './vec';
-import type { Monster, Thing, World } from './world';
+import type { Hero, Monster, Thing, World } from './world';
 
 const SIZE = 1.12;
 const HERO = 1.0;
 const T = (v: V, out = new THREE.Vector3()) => out.set(v.x, v.y, v.z);
 
+export interface Shot {
+  eye: V;
+  at: V;
+  up: V;
+  fov: number;
+}
 interface Mood {
   stride: number; fear: number; panic: number; near: number; walk: number; seen: number;
 }
@@ -39,6 +46,11 @@ export class View {
   /** Поворот и приближение камеры в виде сверху */
   yaw = 0;
   zoom = 1;
+  /** Камера заставки: пока задана, игрок ею не управляет */
+  shot: Shot | null = null;
+  /** Затмение: светят только фонарь и глаза */
+  night = false;
+  private dark = 0;
   /** 0 - планета издали (меню), 1 - игра */
   flight = 0;
   playing = false;
@@ -57,15 +69,24 @@ export class View {
   private scenery: THREE.Group | null = null;
   private readonly crowd: Crowd;
   private readonly pose = new Pose();
-  private readonly suit = createAstronaut();
+  private readonly suits = SUITS.map((q) => createAstronaut(q));
+  /** Наряд из гардероба */
+  private suit = 0;
+  private ray = 0;
+  private hat = -1;
+  /** Луч второго игрока создаётся, когда впервые понадобился */
+  private beam2: Beam | null = null;
+  private readonly detail: THREE.Texture;
+  /** Что показывать за меню: astronaut - вблизи с фонарём, planet - планета издали */
+  scenePlan: 'hero' | 'planet' = 'hero';
   private readonly index = new Map<Species, number>();
   private readonly extra: number;
   private readonly moods = new Map<number, Mood>();
   private globe!: Globe;
   private time = 0;
   private frame = 0;
-  private legs = 0;
-  private stride = 0;
+  private readonly legs = [0, 0];
+  private readonly stride = [0, 0];
   private fall = 0;
   private hurt = 0;
   private orbit = 0;
@@ -80,7 +101,7 @@ export class View {
     r.toneMappingExposure = 1.15;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    const detail = createRegolithTexture();
+    const detail = (this.detail = createRegolithTexture());
     this.beam = new Beam(detail);
     this.pipeline = new Pipeline(r, this.beam);
     const crown = new RigBuilder();
@@ -97,7 +118,7 @@ export class View {
     all.forEach((s, i) => this.index.set(s, i));
     this.extra = all.length; // дальше: астронавт, корона, бочка, целый камень, потрескавшийся камень
     const things = createThings();
-    this.crowd = new Crowd([...all.map((s) => s.rig), this.suit.rig, crown.build(), things[0], ...[0, 1, 2, 3].map(crackedStone), kingBall()], detail);
+    this.crowd = new Crowd([...all.map((s) => s.rig), this.suits[0].rig, crown.build(), things[0], ...[0, 1, 2, 3].map(crackedStone), kingBall(), crystal(), things[3], ...this.suits.slice(1).map((q) => q.rig), ...createHats()], detail);
 
     this.scene.environment = createEnvironment(r);
     this.scene.environmentIntensity = 0.5;
@@ -143,6 +164,7 @@ export class View {
     this.moods.clear();
     this.fx.clear();
     this.fall = this.hurt = 0;
+    this.dark = this.night ? 1 : 0;
   }
 
   setQuality(q: QualityName): void {
@@ -168,6 +190,52 @@ export class View {
     this.pipeline.setSize(Math.round(w * k), Math.round(h * k));
     this.beam.setPixelScale(k);
     this.camera.aspect = w / h;
+  }
+
+  get qualityName(): QualityName {
+    return this.quality;
+  }
+  /** Название видеокарты */
+  get gpu(): string {
+    const gl = this.renderer.getContext();
+    const e = gl.getExtension('WEBGL_debug_renderer_info');
+    return e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : 'неизвестна';
+  }
+  /** В какой стороне висит главное небесное тело */
+  get skyMark(): V {
+    const e = this.space.earth.clone().normalize();
+    return v3(e.x, e.y, e.z);
+  }
+  /** Наряд из гардероба */
+  dress(suit: string, ray: string, hat: string): void {
+    this.suit = Math.max(0, SUITS.findIndex((x) => x.id === suit));
+    this.ray = Math.max(0, RAYS.findIndex((x) => x.id === ray));
+    this.hat = HATS.findIndex((x) => x.id === hat) - 1;
+  }
+  /** Второй фонарь: появляется вместе со вторым игроком */
+  private twin(w: World): void {
+    if (w.mate && !this.beam2) {
+      const b = (this.beam2 = new Beam(this.detail));
+      b.setHalfAngle((RULES.beam.half * Math.PI) / 180);
+      b.tint.setRGB(0.5, 0.85, 1.2);
+      this.scene.add(b.light, b.light.target, b.motes);
+      this.pipeline.second = b;
+      this.setQuality(this.quality);
+    }
+    if (!this.beam2) return;
+    this.beam2.light.visible = !!w.mate && !w.over;
+    this.beam2.motes.visible = !!w.mate;
+    if (!w.mate) return;
+    const at = placeAt(w.mate.n, w.mate.north, R + w.mate.h);
+    this.beam2.widen = w.wide * (w.mate.turbo ? RULES.turbo.narrow : 1);
+    this.beam2.day = this.beam.day;
+    this.beam2.paint(0, w.mate.turbo ? 1 : 0);
+    this.beam2.update(at, w.mate.aim, this.time);
+  }
+
+  /** Середина между игроками: на неё смотрит камера */
+  private focus(w: World): V {
+    return w.mate ? unit(add(w.me.n, w.mate.n)) : w.me.n;
   }
 
   speciesOf(m: Monster): Species {
@@ -214,9 +282,54 @@ export class View {
     return bearing(w.me.n, w.me.north, toward(w.me.n, n));
   }
 
+  /**
+   * Куда светить в меню. Камера там стоит низко за спиной, поэтому: курсор на лунатике - луч на него,
+   * курсор на грунте - луч в эту точку (и назад, к зрителю, тоже), курсор в небе - луч вдаль под ним.
+   */
+  menuAngle(w: World, x: number, y: number): number {
+    const c = this.camera;
+    const { me } = w;
+    let best: Monster | null = null;
+    let close = 1e9;
+    for (const m of w.monsters) {
+      const s = this.speciesOf(m);
+      // И там, где стоит, и там, откуда попятился: иначе луч его теряет
+      for (const n of [m.n, m.burrow]) {
+        const foot = R + this.globe.stand(n) + m.h;
+        const low = T(mul(n, foot)).project(c);
+        const top = T(mul(n, foot + s.height * s.size * m.radius * SIZE)).project(c);
+        const far = c.position.distanceTo(T(mul(n, foot)));
+        const wide = (m.radius * 1.3) / (far * Math.tan((c.fov * Math.PI) / 360) * c.aspect);
+        if (low.z < 1 && Math.abs(x - low.x) < wide && y > low.y - 0.05 && y < top.y + 0.05 && far < close) [best, close] = [m, far];
+      }
+    }
+    if (best) return bearing(me.n, me.north, toward(me.n, best.n));
+    const up = T(me.n);
+    const ray = new THREE.Vector3(x, y, 0.5).unproject(c).sub(c.position).normalize();
+    const high = c.position.dot(up) - (R + me.h);
+    const fall = -ray.dot(up);
+    const flatRay = Math.sqrt(Math.max(1e-6, 1 - fall * fall));
+    // Не дальше шестнадцати шагов по ровному месту
+    const t = Math.min(fall > 1e-4 ? high / fall : 1e9, 16 / flatRay);
+    const p = c.position.clone().addScaledVector(ray, t);
+    const n = unit(v3(p.x, p.y, p.z));
+    return w.dist(n, me.n) < 0.4 ? me.aim : bearing(me.n, me.north, toward(me.n, n));
+  }
+
   private look(w: World, dt: number): void {
     const cam = this.camera;
     const me = w.me;
+    if (this.shot) {
+      this.flight = 1;
+      T(this.shot.eye, cam.position);
+      T(this.shot.up, cam.up);
+      cam.lookAt(T(this.shot.at));
+      if (this.shaking) cam.rotateZ(Math.sin(this.time * 47) * this.fx.shake ** 2 * 0.025);
+      cam.fov = this.shot.fov * (cam.aspect < 1 ? 1.35 : 1);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      return;
+    }
     const h = R + me.h;
     const kick = this.shaking ? this.fx.shake ** 2 : 0;
     const shake = () => (Math.sin(this.time * 53 + Math.random()) * kick * 0.35);
@@ -224,30 +337,48 @@ export class View {
     else this.flight = Math.max(0, this.flight - dt / 1.2);
     const f = this.flight * this.flight * (3 - 2 * this.flight);
 
-    // Издали: планета медленно поворачивается
     this.orbit += dt * 0.05;
-    const wide = clamp(1.25 / cam.aspect, 1, 2.2);
-    const away = { eye: new THREE.Vector3(Math.cos(this.orbit) * 74 * wide, 26, Math.sin(this.orbit) * 74 * wide), up: new THREE.Vector3(0, 1, 0), at: new THREE.Vector3() };
-    // Сдвигаем планету вправо от меню
-    const right = new THREE.Vector3().crossVectors(away.eye, away.up).normalize();
-    if (cam.aspect > 1.2) away.at.addScaledVector(right, 17);
-    away.eye.addScaledVector(right, cam.aspect > 1.2 ? 17 : 0);
+    const right = new THREE.Vector3();
+    const away = { eye: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), at: new THREE.Vector3(), fov: 42 };
+    if (this.scenePlan === 'planet') {
+      // Планета целиком медленно поворачивается, сдвинутая вправо от меню
+      const wide = clamp(1.25 / cam.aspect, 1, 2.2);
+      away.eye.set(Math.cos(this.orbit) * 74 * wide, 26, Math.sin(this.orbit) * 74 * wide);
+      right.crossVectors(away.eye, away.up).normalize();
+      if (cam.aspect > 1.2) {
+        away.at.addScaledVector(right, 17);
+        away.eye.addScaledVector(right, 17);
+      }
+    } else {
+      // Вблизи: астронавт справа, перед ним лунатики. Камера чуть дышит
+      const f = me.north;
+      const side = cross(f, me.n);
+      const spot = (x: number, y: number, z: number) => add(add(mul(me.n, h + y), side, x), f, z);
+      const tall = cam.aspect < 1;
+      T(spot((tall ? -1.2 : -4.6) + Math.sin(this.time * 0.25) * 0.12, 1.75 + Math.sin(this.time * 0.33) * 0.05, tall ? -9.5 : -7.4), away.eye);
+      T(spot(tall ? -0.6 : -2.55, tall ? 1.2 : 2.45, 4), away.at);
+      T(me.n, away.up);
+      away.fov = 40;
+    }
 
-    const up = T(me.n);
-    const d = turn(me.n, me.north, this.yaw);
-    const far = 23 * this.zoom * clamp(1.35 / cam.aspect, 1, 1.35);
+    const mid = this.focus(w);
+    const up = T(mid);
+    const north = unit(flat(me.north, mid));
+    const d = turn(mid, north, this.yaw);
+    const spread = w.mate ? Math.max(0, w.dist(me.n, w.mate.n) - 6) * 0.9 : 0;
+    const far = (23 + spread) * this.zoom * clamp(1.35 / cam.aspect, 1, 1.35);
     const tilt = (57 * Math.PI) / 180;
-    const eye = T(add(mul(me.n, h + Math.sin(tilt) * far), d, -Math.cos(tilt) * far));
-    const at = T(add(mul(me.n, h + 0.4), d, 1.6));
+    const eye = T(add(mul(mid, h + Math.sin(tilt) * far), d, -Math.cos(tilt) * far));
+    const at = T(add(mul(mid, h + 0.4), d, 1.6));
     let fov = 45;
     if (f < 1) {
       eye.lerpVectors(away.eye, eye, f);
       // Сквозь планету камера не летит
       const least = R + 2 + (1 - f) * 14;
-      if (f < 0.9 && eye.length() < least) eye.setLength(least);
+      if (this.scenePlan === 'planet' && f < 0.9 && eye.length() < least) eye.setLength(least);
       at.lerpVectors(away.at, at, f);
       up.lerpVectors(away.up, up, f).normalize();
-      fov = lerp(42, fov, f);
+      fov = lerp(away.fov, fov, f);
     }
     cam.position.copy(eye);
     cam.up.copy(up);
@@ -272,31 +403,42 @@ export class View {
     this.crowd.begin();
     const me = w.me;
     placeAt(me.n, me.north, R + me.h, this.basis);
-    const want = w.turbo ? RULES.turbo.narrow : 1;
+    const want = w.wide * (w.turbo ? RULES.turbo.narrow : 1);
+    const ray = RAYS[this.ray];
+    if (ray.id === 'rainbow') this.beam.tint.setHSL((this.time * 0.12) % 1, 1, 0.62);
+    else this.beam.tint.setRGB(...ray.rgb);
     this.beam.widen += (want - this.beam.widen) * Math.min(1, dt * 10);
     this.beam.paint(0, w.turbo ? 1 : 0);
     this.beam.light.visible = !w.over || Math.sin(this.time * 30) > 0.6;
     this.beam.update(this.basis, w.aim, this.time);
+    this.twin(w);
 
     // Солнце и Земля стоят на месте: на одной стороне Луны тёплый день, на другой голубая ночь
-    const far = this.flight < 0.5;
+    const far = this.scenePlan === 'planet' && this.flight < 0.5;
     const n = T(me.n);
-    const day = clamp((n.dot(SUN) + 0.15) / 0.45, 0, 1);
+    // Затмение видно только с поверхности
+    this.dark += ((this.night ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5);
+    this.space.dark = this.dark;
+    lakeUniforms.uDay.value = 1 - this.dark * 0.93;
+    const day = clamp((n.dot(SUN) + 0.15) / 0.45, 0, 1) * (1 - this.dark);
     this.ambient.position.copy(far ? this.camera.position : n).normalize();
     const look = this.globe.info.look;
-    this.ambient.intensity = look.ambient * (far ? 1 : lerp(look.air ? 0.85 : 1.24, 1, day));
-    this.sun.intensity = look.sunPower;
+    this.ambient.intensity = look.ambient * (far ? 1 : lerp(look.air ? 0.85 : 1.24, 1, day)) * (1 - this.dark * 0.72);
+    this.sun.intensity = look.sunPower * (1 - this.dark * 0.985);
+    this.earth.intensity = look.nightPower * (1 - this.dark * 0.6);
+    this.scene.environmentIntensity = 0.5 * (1 - this.dark * 0.75);
     // Трава расступается, а то, что заслоняет астронавта, тает
     fadeUniforms.uHero.value.copy(n).multiplyScalar(R + me.h + 1.1);
-    fadeUniforms.uSee.value = this.flight > 0.7 ? 1 : 0;
-    if (this.frame % 8 === 1) trimFlora(this.scenery!, this.flight > 0.9 ? n : null, { low: 0.45, medium: 0.75, high: 1 }[this.quality]);
-    const near = [{ n: me.n, r: 1.1 }, ...w.monsters.filter((m) => m.state === 'walk').sort((a, b) => dot(b.n, me.n) - dot(a.n, me.n)).map((m) => ({ n: m.n, r: m.radius * 1.5 }))];
+    fadeUniforms.uSee.value = this.flight > 0.7 && !this.shot ? 1 : 0;
+    if (this.frame % 8 === 1) trimFlora(this.scenery!, !far && !this.shot ? n : null, { low: 0.45, medium: 0.75, high: 1 }[this.quality]);
+    const near = [...w.heroes.map((o) => ({ n: o.n, r: 1.1 })), ...w.monsters.filter((m) => m.state === 'walk').sort((a, b) => dot(b.n, me.n) - dot(a.n, me.n)).map((m) => ({ n: m.n, r: m.radius * 1.5 }))];
     for (let i = 0; i < PUSH; i++) {
       const o = near[i];
       const u = floraUniforms.uPush.value[i];
       if (o) u.set(o.n.x * (R + this.globe.relief(o.n)), o.n.y * (R + this.globe.relief(o.n)), o.n.z * (R + this.globe.relief(o.n)), o.r);
       else u.set(0, 0, 0, 0);
     }
+    if (w.mate && !far) T(this.focus(w), n);
     this.sun.target.position.copy(n).multiplyScalar(far ? 0 : R);
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, 50);
     this.sun.shadow.intensity = far ? 0 : 1;
@@ -304,9 +446,16 @@ export class View {
     // Днём фонарь светит сильнее, иначе луч потеряется на солнце
     this.beam.day += (day - this.beam.day) * Math.min(1, dt * 3);
     const g = this.space.glare(this.camera);
-    this.pipeline.glare(g.x, g.y, g.k);
+    this.pipeline.glare(g.x, g.y, g.k * (1 - this.dark * 0.8));
 
-    this.drawHero(w, dt);
+    this.drawHero(w, me, 0, dt);
+    if (w.mate) this.drawHero(w, w.mate, 1, dt);
+    for (const q of w.drones) {
+      this.pose.reset();
+      const high = R + this.globe.stand(q) + 2.1 + Math.sin(this.time * 3) * 0.15;
+      this.crowd.put(this.extra + 9, this.pose, placeAt(q, anyTangent(q), high).multiply(new THREE.Matrix4().makeRotationY(this.time * 3)), 0.85);
+      this.fx.mark(1, q, 1.9, [1.5, 1.2, 0.6], 0.55, 1);
+    }
     for (const o of w.things) this.drawThing(w, o, dt);
     for (const m of w.monsters) this.drawMonster(w, m, dt);
     for (const b of w.balls) {
@@ -316,6 +465,16 @@ export class View {
       this.crowd.put(this.extra + 7, this.pose, spin, 1 + k * 0.35, k);
       this.fx.mark(1, b.n, 1.1, [1.6, 0.4, 0.15], 0.9, 1 - k);
       if (dt > 0) this.fx.sprite(w.place({ n: b.n, h: 0.4 }), 0.5, 0.4, [2.6, 0.8, 0.25], { alpha: 0.7 });
+    }
+    for (const c of w.crystals) {
+      this.pose.reset();
+      const grow = Math.min(1, c.age * 2);
+      const near = anyTangent(c.n);
+      const at = placeAt(c.n, near, R + this.globe.stand(c.n) + 0.25 + Math.sin(this.time * 2 + c.id) * 0.12 + c.lit * 0.8).multiply(new THREE.Matrix4().makeRotationY(this.time * (0.7 + c.lit * 9)));
+      this.crowd.put(this.extra + 8, this.pose, at, 1.25 * grow, 0);
+      this.fx.mark(1, c.n, 1.7, [0.2, 1.5, 1.9], 1, c.lit > 0.02 ? c.lit : 0.5 + 0.2 * Math.sin(this.time * 4));
+      this.fx.mark(0, c.n, 1, [0, 0, 0], 0.5);
+      if (c.lit > 0.05 && dt > 0) this.fx.sprite(w.place({ n: c.n, h: 0.8 }), 0.35, 0.5, [0.6, 2, 2.4], { v: mul(c.n, 4), alpha: 0.7 });
     }
     this.drawDangers(w, dt);
     for (const [id, q] of this.moods) if (q.seen !== this.frame) this.moods.delete(id);
@@ -328,26 +487,39 @@ export class View {
     this.fx.update(dt);
     this.burstPower = Math.max(0, this.burstPower - dt * 2);
     this.burst.intensity = this.burstPower ** 2 * 150;
-    this.space.update(this.camera, this.time, clamp((this.flight - 0.35) / 0.5, 0, 1));
+    this.space.update(this.camera, this.time, this.scenePlan === 'hero' ? 1 : clamp((this.flight - 0.35) / 0.5, 0, 1));
     this.pipeline.flash = clamp(this.hurt * 0.75 + this.fall * 0.5, 0, 1);
     this.pipeline.render(this.scene, this.camera, this.time);
   }
 
-  private drawHero(w: World, dt: number): void {
-    const me = w.me;
+  private drawHero(w: World, me: Hero, who: 0 | 1, dt: number): void {
     const s = Math.sqrt(dot(me.v, me.v));
-    this.legs += (clamp(s / 3, 0, 1) - this.legs) * Math.min(1, dt * 10);
-    const before = this.stride;
-    this.stride += dt * s * 1.9;
-    if (Math.floor(this.stride / Math.PI) !== Math.floor(before / Math.PI) && s > 2) this.fx.dust(me.n, 0.45, false, mul(me.v, -0.1));
+    this.legs[who] += (clamp(s / 3, 0, 1) - this.legs[who]) * Math.min(1, dt * 10);
+    const before = this.stride[who];
+    this.stride[who] += dt * s * 1.9;
+    if (Math.floor(this.stride[who] / Math.PI) !== Math.floor(before / Math.PI) && s > 2) this.fx.dust(me.n, 0.45, false, mul(me.v, -0.1));
     this.fx.mark(0, me.n, 1.1, [0, 0, 0], 0.75);
+    if (w.mate) this.fx.mark(1, me.n, 1, who ? [0.2, 0.9, 1.6] : [1.4, 0.9, 0.3], 1, 1);
+    if (w.shields > 0 && who === 0) this.fx.mark(1, me.n, 1.35, [0.3, 0.8, 1.6], 0.8, 1);
     if (s > 1.5 && this.globe.wet(me.n) > 0.2 && dt > 0 && Math.random() < dt * 16) this.fx.splash(me.n, 0.5, this.drops);
     // После удара мигает: сейчас его не тронут
-    if (w.safe > 0 && !w.over && Math.sin(this.time * 26) > 0.35) return;
+    if (w.safe > 0 && w.safe < 3 && !w.over && !w.won && Math.sin(this.time * 26) > 0.35) return;
     const p = this.pose;
     p.reset();
-    this.suit.animate(p, this.time, 0, this.stride, this.fall, w.won && !w.endless ? 1 : 0);
-    this.crowd.put(this.extra, p, placeOn(this.globe, me.n, w.aimDir, 0, 0.75, me.h), HERO);
+    // Второй игрок одет иначе, чем первый
+    const suit = who ? (this.suit + 4) % this.suits.length : this.suit;
+    const joy = w.won && !w.endless ? 1 : 0;
+    this.suits[suit].animate(p, this.time, 0, this.stride[who], this.fall, joy);
+    const dir = w.dirOf(me);
+    this.crowd.put(suit ? this.extra + 9 + suit : this.extra, p, placeOn(this.globe, me.n, dir, 0, this.flight > 0.3 ? 0.75 : 0.25, me.h), HERO);
+    if (this.hat < 0 || who) return;
+    p.reset();
+    // Пропеллер крутится сам, остальные шапки сидят смирно
+    if (HATS[this.hat + 1].id === 'heli') p.ry[1] = this.time * 14;
+    p.rz[0] = -0.05 + this.fall * 1.4;
+    const hop = Math.abs(Math.sin(this.time * 6)) * 0.42 * joy;
+    const top = placeOn(this.globe, me.n, dir, 0, this.flight > 0.3 ? 0.75 : 0.25, me.h).multiply(new THREE.Matrix4().makeTranslation(-this.fall * 1.4, 2.17 + hop - this.fall * 0.6, 0));
+    this.crowd.put(this.extra + 9 + this.suits.length + this.hat, p, top, HERO);
   }
 
   /** Цвет брызг: вода или светящаяся слизь */
@@ -469,7 +641,7 @@ export class View {
     const mad = m.angry > 0 && Math.sin(this.time * 24) > 0.2;
     // Призрак тает в темноте, замороженный покрыт льдом
     const ghost = m.kind === 'small' && m.species === 6 && m.state === 'walk' ? clamp(0.93 - q.fear * 1.2, 0, 0.93) : 0;
-    this.crowd.put(this.index.get(sp)!, p, place, size, m.ice > 0 ? -Math.min(1, m.ice) : mad || m.act === 'rush' ? 0.55 : m.act === 'aim' && Math.sin(this.time * 22) > 0 ? 0.7 : 0, ghost);
+    this.crowd.put(this.index.get(sp)!, p, place, size, m.ice > 0 ? -Math.min(1, m.ice) : m.gold ? 1 : mad || m.act === 'rush' ? 0.55 : m.act === 'aim' && Math.sin(this.time * 22) > 0 ? 0.7 : 0, ghost);
     const wet = m.state === 'walk' && this.globe.wet(m.n) > 0.2;
     if (wet && dt > 0 && speed > 1 && Math.random() < dt * 12) fx.splash(m.n, m.radius * 0.6, this.drops);
     if (m.act === 'aim' || m.act === 'rush') {
@@ -486,7 +658,21 @@ export class View {
   }
 }
 
-/** Камень с трещинами: чем больше ударов, тем их больше */
+/** Друза: один большой кристалл и пять вокруг */
+function crystal() {
+  const b = new RigBuilder();
+  const r = b.bone(-1, 0, 0, 0);
+  const skin = { color: 0x38d8ff, glow: 1.1, rough: 0.12, metal: 0.1, bump: 0 };
+  const stick = (x: number, z: number, h: number, w: number) => {
+    const g = new THREE.CylinderGeometry(w, w * 0.8, h * 0.7, 6).translate(0, h * 0.35, 0);
+    const top = new THREE.ConeGeometry(w, h * 0.3, 6).translate(0, h * 0.85, 0);
+    for (const q of [g, top]) b.add(q.rotateZ(-x * 0.9).rotateX(z * 0.9).translate(x * 0.55, 0, z * 0.55), r, skin);
+  };
+  stick(0, 0, 1.5, 0.27);
+  for (let i = 0; i < 5; i++) stick(Math.cos(i * 1.257) * 0.55, Math.sin(i * 1.257) * 0.55, 0.75 + (i % 3) * 0.17, 0.15);
+  return b.build();
+}
+
 /** Огненный ком короля */
 function kingBall() {
   const b = new RigBuilder();
@@ -501,6 +687,7 @@ function kingBall() {
   return b.build();
 }
 
+/** Камень с трещинами: чем больше ударов, тем их больше */
 function crackedStone(hits: number) {
   const b = new RigBuilder();
   const r = b.bone(-1, 0, 0, 0);

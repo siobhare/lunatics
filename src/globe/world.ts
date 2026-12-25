@@ -1,5 +1,6 @@
 import type { MonsterKind } from '../config';
 import { type Boulder, type Globe, R, type Spot } from './moon';
+import { CAMPAIGN, type Mods, noMods, type Stage, strength } from './levels';
 import { type Hazard, PLANETS, poolOf } from './planets';
 import { RULES } from './rules';
 import { add, angle, anyTangent, bearing, cross, dot, flat, len, mul, toward, turn, unit, type V, v3, walk } from './vec';
@@ -14,11 +15,42 @@ export interface Input {
   turbo: boolean;
 }
 
+/** Астронавт: место, поворот фонаря, батарейка */
+export interface Hero {
+  n: V;
+  north: V;
+  v: V;
+  h: number;
+  aim: number;
+  battery: number;
+  turbo: boolean;
+}
+const newHero = (): Hero => ({ n: v3(), north: v3(), v: v3(), h: 0, aim: 0, battery: 1, turbo: false });
+
+/** Чем этот мир отличается от обычного: мастерская, испытание дня, игра вдвоём, меню */
+export interface Extra {
+  mods: Mods;
+  duo: boolean;
+  /** Каких лунатиков звать вместо здешних */
+  pool: Record<MonsterKind, number[]>;
+  beam: number;
+  speed: number;
+  /** Во сколько раз чаще стихии */
+  hazards: number;
+  noFlash: boolean;
+  /** Проиграть нельзя */
+  immortal: boolean;
+  /** Сцена меню: все стоят, только щурятся от света */
+  frozen: boolean;
+}
+
 export interface Monster {
   id: number;
   kind: MonsterKind;
   species: number;
   king: boolean;
+  /** Золотой: убегает и не кусается */
+  gold: boolean;
   hits: number;
   n: V;
   v: V;
@@ -61,6 +93,14 @@ export interface Ball {
   burn: number;
   age: number;
 }
+/** Кристалл уровня «Кристаллы»: забирается лучом */
+export interface Crystal {
+  id: number;
+  n: V;
+  /** 0..1 - сколько набрано */
+  lit: number;
+  age: number;
+}
 export interface Danger {
   kind: Hazard;
   n: V;
@@ -97,11 +137,11 @@ export type Event =
   | { t: 'rumble' | 'emerge' | 'launch' | 'angry' | 'slam' | 'throw' | 'grab' | 'escape'; m: Monster }
   | { t: 'pop'; m: Monster; at: V; why: 'space' | 'rock' | 'stone' | 'barrel' | 'chunk' | 'lava' | 'bomb'; score: number; combo: number }
   | { t: 'warn' | 'strike' | 'geyser' | 'quake' | 'twister'; d: Danger }
-  | { t: 'ball' | 'fizz' | 'smack'; n: V }
+  | { t: 'ball' | 'fizz' | 'smack' | 'crystal'; n: V }
   | { t: 'aim' | 'rush' | 'crash' | 'blink' | 'bomb' | 'freeze'; m: Monster }
   | { t: 'splat'; at: V; size: number; m: Monster }
   | { t: 'boom' | 'crack' | 'break' | 'drop' | 'orbit' | 'grabThing' | 'throwThing' | 'land'; o: Thing }
-  | { t: 'flash' | 'hurt' | 'over' | 'heart' | 'win' }
+  | { t: 'flash' | 'hurt' | 'shield' | 'over' | 'heart' | 'win' }
   | { t: 'wave'; n: number; king: boolean };
 
 const DEG = Math.PI / 180;
@@ -109,17 +149,35 @@ const DEG = Math.PI / 180;
 /** Правила игры на круглой планете. Ничего не рисует, о случившемся сообщает событиями */
 export class World {
   time = 0;
-  me = { n: v3(), north: v3(), v: v3(), h: 0 };
-  aim = 0;
-  hearts = RULES.hearts;
+  me = newHero();
+  /** Второй игрок */
+  mate: Hero | null = null;
+  /** Спутники-фонарики */
+  drones: V[] = [];
+  shields = 0;
+  /** Звёздная пыль за этот уровень */
+  dust = 0;
+  /** Обучение придерживает лунатиков */
+  hold = false;
+  /** Что случилось за уровень: для наград */
+  readonly tally = { gold: 0, kings: 0, boom: 0, thrown: 0, flash: 0, burned: 0 };
+  private readonly extra: Extra;
+  readonly maxHearts: number;
+  hearts: number;
+  /** Сколько раз задели: за уровень без потерь дают звезду */
+  hurts = 0;
   safe = 0;
-  battery = 1;
   power = RULES.flash.cost;
-  turbo = false;
   monsters: Monster[] = [];
   things: Thing[] = [];
   chunks: Chunk[] = [];
   balls: Ball[] = [];
+  crystals: Crystal[] = [];
+  /** Собрано кристаллов или золотых */
+  got = 0;
+  /** Сколько нужно собрать или сколько секунд продержаться */
+  readonly need: number;
+  private readonly grade: ReturnType<typeof strength>;
   dangers: Danger[] = [];
   private hazardIn = 16;
   private hazardNo = 0;
@@ -132,7 +190,7 @@ export class World {
   comboLeft = 0;
   bestCombo = 0;
   wave = 0;
-  queue: { kind: MonsterKind; king: boolean }[] = [];
+  queue: { kind: MonsterKind; king: boolean; gold?: boolean }[] = [];
   over = false;
   won = false;
   /** Кого можно схватить прямо сейчас */
@@ -146,12 +204,26 @@ export class World {
   private readonly back: { kind: Thing['kind']; in: number }[] = [];
 
   /** level - номер планеты от нуля: от него зависят трудность и состав */
-  constructor(readonly globe: Globe, private readonly rnd: () => number = Math.random, readonly level = PLANETS.indexOf(globe.info)) {
-    this.pool = poolOf(this.level);
-    this.kingHits = RULES.king.hits + Math.floor(this.level / 4);
+  constructor(readonly globe: Globe, private readonly rnd: () => number = Math.random, readonly level = PLANETS.indexOf(globe.info), readonly stage: Stage = CAMPAIGN, digit = 5, extra: Partial<Extra> = {}) {
+    this.extra = { mods: noMods(), duo: false, pool: poolOf(this.level), beam: 1, speed: 1, hazards: 1, noFlash: false, immortal: false, frozen: false, ...extra };
+    const q = (this.grade = strength(digit));
+    this.hearts = this.maxHearts = RULES.hearts + q.hearts;
+    const amount = stage.goal === 'collect' ? RULES.crystal : stage.goal === 'gold' ? RULES.gold : null;
+    this.need = stage.goal === 'survive' ? Math.round((RULES.siege.seconds + this.level * RULES.siege.more) * 1.03 ** (digit - 5)) : amount ? Math.round((amount.amount + this.level * amount.more) * q.many) : 0;
+    this.pool = this.extra.pool;
+    this.power = this.flashCost;
+    this.shields = this.extra.mods.shields;
+    this.kingHits = Math.max(2, Math.round((RULES.king.hits + Math.floor(this.level / 4)) * q.king));
     this.me.n = { ...globe.start };
     this.me.north = anyTangent(this.me.n);
+    if (this.extra.duo) {
+      this.mate = newHero();
+      this.mate.n = walk(this.me.n, cross(this.me.north, this.me.n), 2.4 / R);
+      this.mate.north = unit(flat(this.me.north, this.mate.n));
+    }
+    if (this.extra.frozen) return;
     for (const kind of ['stone', 'barrel', 'stone', 'barrel', 'stone', 'barrel'] as const) this.addThing(kind, this.things.length < 2 ? 4 : 9, this.things.length < 2 ? 7 : 26, 0);
+    for (let i = 0; i < (stage.barrels ?? 0); i++) this.addThing('barrel', 4, 14, 0);
   }
 
   takeEvents(): Event[] {
@@ -168,8 +240,35 @@ export class World {
     return this.globe.info.land.liquid === 'lava' ? this.globe.lakes : [];
   }
   private solid: Pick<Boulder, 'n' | 'r' | 'h'>[] | null = null;
-  get halfAngle(): number {
-    return RULES.beam.half * DEG * (this.turbo ? RULES.turbo.narrow : 1);
+  /** Во сколько раз луч шире обычного */
+  get wide(): number {
+    return this.grade.beam * this.extra.beam * this.extra.mods.beam;
+  }
+  private half(who: Hero): number {
+    return RULES.beam.half * DEG * this.wide * (who.turbo ? RULES.turbo.narrow : 1);
+  }
+  get aim(): number {
+    return this.me.aim;
+  }
+  get turbo(): boolean {
+    return this.me.turbo;
+  }
+  get battery(): number {
+    return this.me.battery;
+  }
+  get flashCost(): number {
+    return RULES.flash.cost * this.extra.mods.flash;
+  }
+  get heroes(): Hero[] {
+    return this.mate ? [this.me, this.mate] : [this.me];
+  }
+  /** Кто ближе к этой точке */
+  nearest(n: V): Hero {
+    return this.mate && dot(n, this.mate.n) > dot(n, this.me.n) ? this.mate : this.me;
+  }
+  /** Сила волны: от неё зависят состав и скорость */
+  get might(): number {
+    return this.wave + this.stage.from;
   }
   get left(): number {
     return this.queue.length + this.monsters.filter((m) => m.state !== 'space').length;
@@ -180,23 +279,37 @@ export class World {
   }
   /** Направление луча: касательный вектор */
   get aimDir(): V {
-    return turn(this.me.n, this.me.north, this.aim);
+    return this.dirOf(this.me);
+  }
+  dirOf(who: Hero): V {
+    return turn(who.n, who.north, who.aim);
   }
 
-  step(dt: number, input: Input): void {
+  step(dt: number, input: Input, second?: Input): void {
     this.time += dt;
-    this.aim = input.aim;
-    if (!this.over) this.walkMe(dt, input);
+    this.me.aim = input.aim;
+    if (this.extra.frozen) return this.pretend(dt);
+    if (!this.over) this.walkMe(this.me, dt, input);
+    if (this.mate && second) {
+      this.mate.aim = second.aim;
+      if (!this.over) this.walkMe(this.mate, dt, second);
+      this.leash(this.mate);
+    }
     this.safe = Math.max(0, this.safe - dt);
     if (this.comboLeft > 0 && (this.comboLeft -= dt) <= 0) this.combo = 0;
-    this.turbo = input.turbo && !this.over && this.battery > (this.turbo ? 0 : 0.15);
-    this.battery = Math.min(1, Math.max(0, this.battery + dt * (this.turbo ? -RULES.turbo.drain : RULES.turbo.recharge)));
+    for (const [h, i] of [[this.me, input], [this.mate, second]] as const) {
+      if (!h || !i) continue;
+      h.turbo = i.turbo && !this.over && h.battery > (h.turbo ? 0 : 0.15);
+      h.battery = Math.min(1, Math.max(0, h.battery + dt * (h.turbo ? -RULES.turbo.drain / this.extra.mods.battery : RULES.turbo.recharge)));
+    }
+    this.drones = Array.from({ length: this.extra.mods.drones }, (_, i) => walk(this.me.n, turn(this.me.n, this.me.north, this.time * 1.6 + i * Math.PI), 3.6 / R));
     this.spawn(dt);
     for (const m of this.monsters) this.stepMonster(m, dt);
     this.collide();
     this.stepThings(dt);
     this.stepChunks(dt);
     this.stepBalls(dt);
+    this.stepCrystals(dt);
     this.stepDangers(dt);
     this.findTarget();
     this.monsters = this.monsters.filter((m) => m.t < 900);
@@ -204,8 +317,30 @@ export class World {
 
   // ── Астронавт ──
 
-  private walkMe(dt: number, i: Input): void {
-    const me = this.me;
+  /** Меню: лунатики стоят, поворачиваются к астронавту и щурятся от луча */
+  private pretend(dt: number): void {
+    for (const m of this.monsters) {
+      m.lit = this.lights(m.n, m.radius, RULES.beam.reach);
+      m.h = this.hover(m);
+      // Под лучом паникует и пятится, в темноте возвращается на своё место
+      const was = m.jam;
+      m.jam += ((m.lit ? RULES.shy : 0) - m.jam) * Math.min(1, dt * (m.lit ? 4 : 1.1));
+      m.charge = m.lit ? 0.3 : 0;
+      const back = mul(toward(m.burrow, this.me.n), -1);
+      m.n = walk(m.burrow, back, m.jam / R);
+      m.v = mul(back, dt > 0 ? (m.jam - was) / dt : 0);
+      if (!m.lit) m.heading = unit(flat(add(m.heading, toward(m.n, this.me.n), Math.min(1, dt * 1.5)), m.n));
+    }
+  }
+  /** Второй игрок не отстаёт: камера одна на двоих */
+  private leash(who: Hero): void {
+    const d = this.dist(who.n, this.me.n);
+    if (d > RULES.duo.leash) who.n = walk(who.n, toward(who.n, this.me.n), (d - RULES.duo.leash) / R, [who.v]);
+    who.north = unit(flat(this.me.north, who.n));
+    who.h = this.globe.stand(who.n);
+  }
+
+  private walkMe(me: Hero, dt: number, i: Input): void {
     const l = Math.max(1, Math.hypot(i.mx, i.my));
     const f = turn(me.n, me.north, i.face);
     const pace = RULES.walk * (this.globe.wet(me.n) > 0.25 ? RULES.water.me : 1);
@@ -250,17 +385,18 @@ export class World {
   }
 
   flash(): boolean {
-    if (this.power < RULES.flash.cost || this.over) return false;
+    if (this.power < this.flashCost || this.over || this.extra.noFlash) return false;
     this.power = 0;
-    this.shove(RULES.flash.radius, RULES.flash.push, RULES.flash.stun);
+    this.tally.flash++;
+    for (const who of this.heroes) this.shove(who, RULES.flash.radius, RULES.flash.push, RULES.flash.stun);
     this.events.push({ t: 'flash' });
     return true;
   }
 
-  private shove(radius: number, speed: number, stun: number): void {
+  private shove(who: Hero, radius: number, speed: number, stun: number): void {
     for (const m of this.monsters) {
-      if (m.state !== 'walk' || this.dist(m.n, this.me.n) > radius) continue;
-      m.v = mul(toward(m.n, this.me.n), -speed * (m.king ? 0.6 : 1));
+      if (m.state !== 'walk' || this.dist(m.n, who.n) > radius) continue;
+      m.v = mul(toward(m.n, who.n), -speed * (m.king ? 0.6 : 1));
       m.stun = stun;
     }
   }
@@ -268,31 +404,43 @@ export class World {
   // ── Луч ──
 
   /** Освещена ли точка: тот же угол, что рисует фонарь */
-  lights(n: V, radius: number, reach: number): boolean {
-    const d = this.dist(this.me.n, n);
+  lights(n: V, radius: number, reach: number, who = this.me): boolean {
+    const d = this.dist(who.n, n);
     if (d > reach || d < 0.3) return false;
-    const dir = toward(this.me.n, n);
-    const a = Math.abs(bearing(this.me.n, this.aimDir, dir));
-    if (a > this.halfAngle + Math.atan((radius * RULES.beam.touch) / d)) return false;
+    const dir = toward(who.n, n);
+    const a = Math.abs(bearing(who.n, this.dirOf(who), dir));
+    if (a > this.half(who) + Math.atan((radius * RULES.beam.touch) / d)) return false;
     // Камень прячет только того, кто ниже него
     const tall = radius < 0.8 ? 1.8 : radius < 1.3 ? 2.9 : 4.2;
     for (const o of this.hard) {
       if (o.h < tall) continue;
-      const q = this.dist(this.me.n, o.n);
-      if (q < d - o.r && Math.abs(bearing(this.me.n, dir, toward(this.me.n, o.n))) < Math.atan((o.r * 0.8) / q)) return false;
+      const q = this.dist(who.n, o.n);
+      if (q < d - o.r && Math.abs(bearing(who.n, dir, toward(who.n, o.n))) < Math.atan((o.r * 0.8) / q)) return false;
     }
     return true;
+  }
+
+  /** Светит ли на точку хоть кто-то */
+  private anyLight(n: V, radius: number, reach: number): Hero | null {
+    return this.heroes.find((h) => this.lights(n, radius, reach, h)) ?? null;
   }
 
   // ── Лунатики ──
 
   /** Состав волны: сначала мелочь, потом крупнее, в последней выходит король */
   private plan(n: number): typeof this.queue {
-    const total = Math.round(5 + n * 3 + this.level * RULES.harder.more);
+    const total = Math.round((5 + n * 3 + this.level * RULES.harder.more) * this.stage.many * this.grade.many);
     const ease = n + this.level * 0.45;
     const list: typeof this.queue = [];
     for (let i = 0; i < total; i++) {
       const k = i / total;
+      const { crowd, goal } = this.stage;
+      if (crowd || goal === 'gold') {
+        // Рой - одна мелочь, великаны - без мелочи, а каждый второй в лихорадке золотой
+        const gold = goal === 'gold' && i % 2 === 0;
+        list.push({ king: false, gold, kind: crowd === 'giants' ? (i % 5 < 3 ? 'large' : 'medium') : !gold && goal === 'gold' && this.rnd() < 0.3 ? 'medium' : 'small' });
+        continue;
+      }
       const roll = this.rnd() * (0.55 + k * 0.45);
       list.push({ king: false, kind: ease >= 2.8 && roll > 0.93 - Math.min(0.27, ease * 0.04) ? 'large' : ease >= 1.8 && roll > 0.72 - Math.min(0.3, ease * 0.05) ? 'medium' : 'small' });
     }
@@ -301,9 +449,15 @@ export class World {
   }
 
   private spawn(dt: number): void {
-    if (this.over || this.won) return;
+    if (this.over || this.won || this.hold) return;
+    if (this.wave > 0 && this.stage.goal !== 'clear' && !this.endless) {
+      if (this.stage.goal === 'survive') this.got += dt;
+      if (this.got >= this.need) return this.triumph();
+      // Пока цель не достигнута, лунатики не кончаются
+      if (this.queue.length === 0) this.queue = this.plan(Math.min(3, this.might + Math.floor(this.time / 40)));
+    }
     if (this.queue.length === 0 && this.monsters.every((m) => m.state === 'space')) {
-      if (this.wave === RULES.lastWave && !this.endless) {
+      if (this.wave >= this.stage.waves && !this.endless) {
         this.won = true;
         this.events.push({ t: 'win' });
         return;
@@ -312,22 +466,58 @@ export class World {
       if ((this.pause -= dt) > 0) return;
       this.pause = 0;
       this.wave++;
-      this.queue = this.plan(this.wave);
+      this.queue = this.plan(this.might);
       this.spawnIn = 0.5;
-      if (this.wave > 1 && this.hearts < RULES.hearts) {
+      if (this.wave > 1 && this.hearts < this.maxHearts) {
         this.hearts++;
         this.events.push({ t: 'heart' });
       }
-      this.events.push({ t: 'wave', n: this.wave, king: this.wave % RULES.lastWave === 0 });
+      this.events.push({ t: 'wave', n: this.wave, king: this.might % RULES.lastWave === 0 });
       return;
     }
     const field = this.monsters.filter((m) => m.state !== 'space').length;
-    if (this.queue.length === 0 || field >= Math.min(15, 4 + this.wave + Math.floor(this.level / 3))) return;
+    if (this.queue.length === 0 || field >= Math.min(18, Math.max(2, Math.round((4 + this.might + Math.floor(this.level / 3)) * this.stage.field * this.grade.field)))) return;
     if (field === 0) this.spawnIn = Math.min(this.spawnIn, 0.4);
     if ((this.spawnIn -= dt) > 0) return;
-    this.spawnIn = Math.max(0.75, 2.9 - this.wave * 0.25 - this.level * 0.06) * (0.7 + this.rnd() * 0.6);
+    this.spawnIn = Math.max(0.75, 2.9 - this.might * 0.25 - this.level * 0.06) * this.stage.pace * this.grade.pace * (0.7 + this.rnd() * 0.6);
     const next = this.queue.shift()!;
-    this.add(next.kind, undefined, next.king);
+    const m = this.add(next.kind, undefined, next.king);
+    // Золотой иногда выходит и на обычном уровне
+    m.gold = next.gold ?? (next.kind === 'small' && this.might > 1 && this.rnd() < RULES.gold.chance * this.extra.mods.luck);
+  }
+  /** Цель достигнута: все, кто остался, разом улетают */
+  private triumph(): void {
+    this.won = true;
+    this.queue = [];
+    this.crystals = [];
+    this.safe = 9;
+    this.drop();
+    for (const m of [...this.monsters]) {
+      if (m.state === 'rise') m.t = 999;
+      else if (m.state === 'walk') {
+        m.v = mul(toward(m.n, this.me.n), -9);
+        this.launch(m);
+      }
+    }
+    this.events.push({ t: 'win' });
+  }
+
+  /** Кристаллы лежат поодаль: луч забирает их за пару секунд */
+  private stepCrystals(dt: number): void {
+    if (this.stage.goal !== 'collect' || this.over || this.won || this.endless || this.wave === 0) return;
+    const c = RULES.crystal;
+    while (this.crystals.length < Math.min(c.field, this.need - this.got)) this.crystals.push({ id: this.nextId++, n: this.globe.near(this.me.n, c.from, c.to, this.rnd), lit: 0, age: 0 });
+    for (const q of this.crystals) {
+      let who: Hero | null = null;
+      q.age += dt;
+      q.lit = Math.max(0, q.lit + ((who = this.anyLight(q.n, 0.9, RULES.beam.reach)) ? (dt / c.hold) * (who.turbo ? 1.6 : 1) : -dt * 0.4));
+      if (q.lit < 1) continue;
+      this.got++;
+      this.score += 300;
+      this.dust += 4 * this.extra.mods.coins;
+      this.events.push({ t: 'crystal', n: q.n });
+    }
+    this.crystals = this.crystals.filter((q) => q.lit < 1);
   }
   /** После победы можно играть дальше, пока хватит сил */
   endless = false;
@@ -347,7 +537,7 @@ export class World {
     const n = { ...(at ?? this.burrow()) };
     const pool = this.pool[kind];
     const m: Monster = {
-      id: this.nextId++, kind, king, hits: king ? this.kingHits : 1,
+      id: this.nextId++, kind, king, gold: false, hits: king ? this.kingHits : 1,
       species: species ?? (king ? this.globe.info.king : pool[Math.floor(this.rnd() * pool.length)]),
       n, v: v3(), heading: toward(n, this.me.n), burrow: { ...n },
       radius: (king ? RULES.king.radius : q.radius) * (0.92 + this.rnd() * 0.16), mass: q.mass * (king ? 3 : 1),
@@ -393,7 +583,7 @@ export class World {
         m.angry = leap ? 0 : RULES.angry.seconds;
         this.events.push({ t: 'slam', m });
         if (!leap) for (let i = 0; i < 2; i++) this.add('small');
-        else if (this.safe === 0 && !this.over && this.dist(m.n, this.me.n) < RULES.attack.leapRadius) this.hurt(m);
+        else if (this.safe === 0 && !this.over && this.dist(m.n, this.nearest(m.n).n) < RULES.attack.leapRadius) this.hurt(this.nearest(m.n), m);
       }
       return;
     }
@@ -401,12 +591,15 @@ export class World {
       this.launch(m);
       return;
     }
-    const d = this.dist(m.n, this.me.n);
-    const to = toward(m.n, this.me.n);
+    const reach = RULES.beam.reach + RULES.beam.chase * m.charge;
+    const lamp = this.over ? null : this.anyLight(m.n, m.radius, reach);
+    const foe = lamp ?? this.nearest(m.n);
+    const d = this.dist(m.n, foe.n);
+    const to = toward(m.n, foe.n);
     const side = cross(to, m.n);
     m.angry = Math.max(0, m.angry - dt);
     m.stun = Math.max(0, m.stun - dt);
-    m.lit = !this.over && this.lights(m.n, m.radius, RULES.beam.reach + RULES.beam.chase * m.charge);
+    m.lit = !!lamp || (!this.over && this.drones.some((q) => this.dist(q, m.n) < 1.9 + m.radius));
     const away = -dot(m.v, to);
     const height = this.globe.relief(m.n);
     const need = this.escapeSpeed(m, height);
@@ -416,11 +609,11 @@ export class World {
     m.litFor = m.lit ? m.litFor + dt : 0;
     m.ice = Math.max(0, m.ice - dt);
     const wet = this.globe.wet(m.n) > 0.25;
-    if (this.tricks(m, d, to, dt)) return;
+    if (this.tricks(m, foe, d, to, dt)) return;
     if (m.act === 'rush') {
       m.v = mul(unit(m.v), RULES.attack.rush);
     } else if (m.lit) {
-      const push = (wet ? RULES.water.flee : 1) * q.flee * (this.huge(m) ? RULES.huge.flee : 1) * (this.turbo ? RULES.turbo.boost : 1) * (m.king ? 1.15 : 1);
+      const push = this.extra.mods.power * (wet ? RULES.water.flee : 1) * q.flee * (this.huge(m) ? RULES.huge.flee : 1) * (foe.turbo ? RULES.turbo.boost : 1) * (m.king ? 1.15 : 1);
       // Пытается выскользнуть вбок: луч надо держать на нём
       const slip = Math.sin(m.phase + this.time * 1.7) * q.agility * 2.4;
       const across = dot(m.v, side);
@@ -438,11 +631,12 @@ export class World {
       else {
         const mad = m.angry > 0 ? RULES.angry.boost : 1;
         const slow = (wet ? RULES.water.them : 1) * (this.globe.thickets.some((o) => dot(o.n, m.n) > 0.99 && this.dist(o.n, m.n) < o.r) ? RULES.thicket : 1);
-        const top = (m.act === 'aim' ? 0.1 : 1) * slow * q.speed * (this.huge(m) ? RULES.huge.speed : 1) * mad * (1 + Math.min(0.35, this.wave * 0.03) + this.level * RULES.harder.speed) * (this.over ? 0.3 : 1);
+        const top = (m.act === 'aim' ? 0.1 : 1) * slow * q.speed * (this.huge(m) ? RULES.huge.speed : 1) * mad * (1 + Math.min(0.35, this.might * 0.03) + this.level * RULES.harder.speed) * this.grade.speed * this.extra.speed * (m.gold ? RULES.gold.speed : 1) * (this.over ? 0.3 : 1);
         // Издали заходит сбоку, вблизи бросается прямо
         const curve = d > 4.5 ? Math.sin(m.phase * 3 + this.time * 0.5) * 0.65 * q.agility : 0;
-        let dir = add(to, side, curve);
-        const b = bearing(this.me.n, this.aimDir, toward(this.me.n, m.n));
+        // Золотой держится поодаль: близко - удирает, далеко - возвращается
+        let dir = add(m.gold && d < 11 ? mul(to, -1) : to, side, m.gold ? Math.sin(m.phase * 3 + this.time * 0.6) * 1.2 : curve);
+        const b = bearing(foe.n, this.dirOf(foe), toward(foe.n, m.n));
         if (Math.abs(b) < 32 * DEG && d < 13) dir = add(dir, side, (b > 0 ? -1 : 1) * 0.75 * q.agility * (m.angry > 0 ? 0.3 : 1));
         for (const o of [...this.hard, ...this.globe.wrecks, ...this.pits]) {
           const g = this.dist(m.n, o.n) - o.r - m.radius;
@@ -493,20 +687,20 @@ export class World {
     }
     for (const o of this.globe.trees) this.pushOut(m, o, o.r + m.radius * 0.5);
     for (const o of this.globe.wrecks) this.pushOut(m, o, o.r + m.radius * 0.8);
-    if (!this.over && this.safe === 0 && d < m.radius * 0.85 + RULES.bodyRadius) this.hurt(m);
+    if (!m.gold && !this.over && this.safe === 0 && d < m.radius * 0.85 + RULES.bodyRadius) this.hurt(foe, m);
   }
 
   /** Повадки и приёмы. Возвращает true, если шаг на этом закончен */
-  private tricks(m: Monster, d: number, to: V, dt: number): boolean {
+  private tricks(m: Monster, foe: Hero, d: number, to: V, dt: number): boolean {
     const devil = (m.kind === 'small' && m.species === 8) || (m.kind === 'medium' && m.species === 7);
     // Черти под лучом исчезают в дыму и появляются сбоку, но только раз
     if (devil && !m.king && m.litFor > 0.45 && m.ice === 0 && !m.spoke && this.rnd() < dt * 2.5) {
       m.spoke = true;
       this.events.push({ t: 'blink', m });
-      const away = turn(this.me.n, toward(this.me.n, m.n), (this.rnd() < 0.5 ? -1 : 1) * (0.6 + this.rnd() * 0.6));
-      m.n = walk(this.me.n, away, Math.max(4, d) / R);
+      const away = turn(foe.n, toward(foe.n, m.n), (this.rnd() < 0.5 ? -1 : 1) * (0.6 + this.rnd() * 0.6));
+      m.n = walk(foe.n, away, Math.max(4, d) / R);
       m.v = v3();
-      m.heading = toward(m.n, this.me.n);
+      m.heading = toward(m.n, foe.n);
       this.events.push({ t: 'blink', m });
       return true;
     }
@@ -603,13 +797,18 @@ export class World {
     this.comboLeft = RULES.comboSeconds;
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const q = RULES.monsters[m.kind];
-    const score = (m.king ? RULES.king.score : q.score) * (why === 'space' ? 2 : 1) * Math.min(this.combo, RULES.comboMax);
+    const score = (m.king ? RULES.king.score : q.score) * (m.gold ? RULES.gold.score : 1) * (why === 'space' ? 2 : 1) * Math.min(this.combo, RULES.comboMax);
     this.score += score;
-    this.power = Math.min(RULES.flash.cost, this.power + q.charge);
+    if (m.gold && this.stage.goal === 'gold') this.got++;
+    this.dust += (m.gold ? (this.stage.goal === 'gold' ? 7 : 25) : m.king ? 40 : { small: 1, medium: 2, large: 4 }[m.kind]) * this.extra.mods.coins;
+    if (m.gold) this.tally.gold++;
+    if (m.king) this.tally.kings++;
+    if (why === 'stone' || why === 'barrel') this.tally.thrown++;
+    this.power = Math.min(this.flashCost, this.power + q.charge);
     this.events.push({ t: 'pop', m, at, why, score, combo: this.combo });
     if (m.kind === 'small' && m.species === 5 && why !== 'space') {
       this.events.push({ t: 'bomb', m });
-      this.blast(m.n, 3.6, m);
+      this.blast(m.n, 3.6 * this.extra.mods.chain, m);
     }
     for (let i = 0; i < RULES.chunks[m.kind] * (m.king ? 2 : 1); i++) {
       const r = () => this.rnd() * 2 - 1;
@@ -628,13 +827,20 @@ export class World {
     } else this.burst(m, this.place(m), why);
   }
 
-  private hurt(m?: Monster): void {
-    this.hearts--;
+  private hurt(who: Hero, m?: Monster): void {
     this.safe = 2.4;
-    this.combo = 0;
-    this.shove(8, 7.5, 1.1);
+    this.shove(who, 8, 7.5, 1.1);
     if (m) m.stun = 1.4;
-    this.drop();
+    if (who === this.me) this.drop();
+    if (this.extra.immortal) return;
+    if (this.shields > 0) {
+      this.shields--;
+      this.events.push({ t: 'shield' });
+      return;
+    }
+    this.hearts--;
+    this.hurts++;
+    this.combo = 0;
     this.events.push({ t: 'hurt' });
     if (this.hearts <= 0) {
       this.over = true;
@@ -820,13 +1026,15 @@ export class World {
     if (o.hp <= 0) this.back.push({ kind: o.kind, in: RULES.stone.respawn });
   }
 
-  private boom(o: Thing): void {
+  boom(o: Thing): void {
     if (o.hp <= 0) return;
     o.hp = 0;
+    this.tally.boom++;
+    const reach = RULES.barrel.radius * this.extra.mods.chain;
     this.back.push({ kind: 'barrel', in: RULES.stone.respawn });
     this.events.push({ t: 'boom', o });
-    this.blast(o.n, RULES.barrel.radius);
-    for (const q of this.things) if (q !== o && q.kind === 'barrel' && !q.held && this.dist(q.n, o.n) < RULES.barrel.radius) this.boom(q);
+    this.blast(o.n, reach);
+    for (const q of this.things) if (q !== o && q.kind === 'barrel' && !q.held && this.dist(q.n, o.n) < reach) this.boom(q);
   }
 
   /** Взрыв подбрасывает: все, кто рядом, улетают с планеты */
@@ -847,19 +1055,22 @@ export class World {
     const a = RULES.attack;
     for (const b of this.balls) {
       b.age += dt;
+      const who = this.nearest(b.n);
+      const lamp = this.anyLight(b.n, 0.6, RULES.beam.reach);
       // Чуть доворачивает за астронавтом
       const s = a.ball;
-      b.v = mul(unit(add(b.v, toward(b.n, this.me.n), dt * 3.2)), s);
+      b.v = mul(unit(add(b.v, toward(b.n, who.n), dt * 3.2)), s);
       b.n = walk(b.n, unit(b.v), (s * dt) / R, [b.v]);
-      b.burn = this.lights(b.n, 0.6, RULES.beam.reach) ? b.burn + dt * (this.turbo ? 2 : 1) : Math.max(0, b.burn - dt);
+      b.burn = lamp ? b.burn + dt * (lamp.turbo ? 2 : 1) : Math.max(0, b.burn - dt);
       const wall = this.hard.some((o) => o.h > 1.4 && dot(o.n, b.n) > 0.97 && this.dist(o.n, b.n) < o.r);
       if (b.burn > a.burn || b.age > a.ballSeconds || wall) {
+        if (b.burn > a.burn) this.tally.burned++;
         b.age = 99;
         this.events.push({ t: 'fizz', n: b.n });
-      } else if (this.dist(b.n, this.me.n) < 1.1 && this.safe === 0 && !this.over) {
+      } else if (this.dist(b.n, who.n) < 1.1 && this.safe === 0 && !this.over) {
         b.age = 99;
         this.events.push({ t: 'smack', n: b.n });
-        this.hurt();
+        this.hurt(who);
       }
     }
     this.balls = this.balls.filter((b) => b.age < 90);
@@ -869,7 +1080,7 @@ export class World {
 
   private stepDangers(dt: number): void {
     const h = RULES.hazard;
-    if (this.wave > 1 && !this.over && !this.won && (this.hazardIn -= dt) <= 0) {
+    if ((this.wave > 1 || (this.wave > 0 && this.stage.goal !== 'clear')) && !this.over && !this.won && (this.hazardIn -= dt * this.extra.hazards) <= 0) {
       this.hazardIn = h.every[0] + this.rnd() * (h.every[1] - h.every[0]);
       const list = this.globe.info.hazards;
       this.rouse(list[this.hazardNo++ % list.length]);
